@@ -1,0 +1,901 @@
+[
+  {
+    "scope": "server",
+    "key": "pool-spread",
+    "type": "boolean",
+    "help": "In request pools, route requests without a session ID by load first (a replica with room and no prompt read first), with prompt-prefix matching as the tie-break."
+  },
+  {
+    "scope": "server",
+    "key": "no-ui",
+    "type": "boolean",
+    "help": "Disable the web console and its `/api/*` and `/status` routes; serve only the client APIs (`/v1/*`, Anthropic, Kobold, `/metrics`, `/health`). Cannot be combined with `web-port`, `web-host`, or `open`."
+  },
+  {
+    "scope": "server",
+    "key": "more-samplers",
+    "type": "string",
+    "help": "`on`: a request may set `tfs`, `typical`, `top_a`, `xtc_*`, `dynatemp_*` and `smoothing_*` (they need `top_k` 1 to 64); off: such a request gets a 400. [sampling](sampling.md#the-optional-samplers-and-raw-grammars)",
+    "choices": [
+      "on",
+      "off"
+    ]
+  },
+  {
+    "scope": "server",
+    "key": "gbnf-grammar",
+    "type": "string",
+    "help": "`on`: a request on any generation API may hold its text to its own `grammar` (GBNF) or `grammar_schema` (a JSON schema); off: such a request gets a 400. The grammar of tools and response formats is `grammar`'s either way. [sampling](sampling.md#the-optional-samplers-and-raw-grammars)",
+    "choices": [
+      "on",
+      "off"
+    ]
+  },
+  {
+    "scope": "server",
+    "key": "session-headers",
+    "type": "string",
+    "help": "HTTP headers read first for a request's session id, before the built-in list (`x-opencode-session-id`, `x-session-id`, `x-claude-code-session-id` and others); the request body's `session_id` comes last. The id picks the slot that keeps the conversation."
+  },
+  {
+    "scope": "server",
+    "key": "max-payload-mib",
+    "type": "integer",
+    "help": "Largest request body the server reads; a bigger one gets a 413."
+  },
+  {
+    "scope": "server",
+    "key": "request-lines",
+    "type": "boolean",
+    "help": "Echo the per-request summary on stdout."
+  },
+  {
+    "scope": "server",
+    "key": "log-colors",
+    "type": "string",
+    "help": "ANSI colors in the server console log: `auto` colors a terminal unless `TERM=dumb` or `NO_COLOR` is set, `on` always colors, and `off` turns colors off. Overrides `BASALT_LOG_COLORS`.",
+    "choices": [
+      "auto",
+      "on",
+      "off"
+    ]
+  },
+  {
+    "scope": "server",
+    "key": "lazy",
+    "type": "boolean",
+    "help": "Start unloaded; load on the first request. Drops a sidecar encoder."
+  },
+  {
+    "scope": "server",
+    "key": "model-cache-mib",
+    "type": "integer",
+    "help": "Park a model the router switches away from in RAM, up to this many MiB over all parked models (least recently used out first), so switching back is a RAM copy and not an SSD load. Several models and Linux only. [models](models.md#parking-models-in-ram)"
+  },
+  {
+    "scope": "server",
+    "key": "max-loaded-models",
+    "type": "integer",
+    "help": "The most models loaded at once. A request for a loaded model runs at once; one for another model loads it, first ending the models on its cards and, with the count full, the least recently used idle one. Two loaded models never share a card. [models](models.md#several-models-loaded-at-once)"
+  },
+  {
+    "scope": "server",
+    "key": "max-queue",
+    "type": "integer",
+    "help": "The most requests waiting for their model's turn; one more gets a 429 with `Retry-After`. [models](models.md#queue-limits)"
+  },
+  {
+    "scope": "server",
+    "key": "queue-timeout",
+    "type": "number",
+    "help": "The longest a request waits for its model's turn; then it gets a 503 with `Retry-After`. [models](models.md#queue-limits)"
+  },
+  {
+    "scope": "server",
+    "key": "tfs",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "typical",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "top-a",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "xtc-threshold",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "xtc-probability",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "dynatemp-min",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "dynatemp-max",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "dynatemp-exponent",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "smoothing-factor",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "smoothing-curve",
+    "type": "number",
+    "help": "Default for a request that leaves the field out; needs `more-samplers` `on` when it switches the sampler on. Ranges: [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "thinking-temperature",
+    "type": "number",
+    "help": "Default `thinking_temperature` for a request that leaves it out: the thinking block's temperature; `temperature` applies after `</think>`. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "server",
+    "key": "force-call-on-reopen",
+    "type": "boolean",
+    "help": "For a model that thinks in blocks: when tools are offered and it opens a second thinking block before saying anything or calling a tool, close the block and force a call, as `tool_choice` `required` would. Off: the model decides."
+  },
+  {
+    "scope": "server",
+    "key": "health-loading",
+    "type": "string",
+    "help": "The answer of `GET /health` while a model loads (the start-up load, a swap, a wake): `200` answers 200 with `\"loaded\": false` and the load's percent; `503` answers 503 with the same fields plus `progress` (0..1) and `message`, for a proxy in front that takes any 200 as ready.",
+    "choices": [
+      "200",
+      "503"
+    ]
+  },
+  {
+    "scope": "server",
+    "key": "cost-in",
+    "type": "number",
+    "help": "Price of a million input and output tokens, for the dollar figure in the totals."
+  },
+  {
+    "scope": "server",
+    "key": "cost-out",
+    "type": "number",
+    "help": "Price of a million input and output tokens, for the dollar figure in the totals."
+  },
+  {
+    "scope": "server",
+    "key": "cost-cache-write",
+    "type": "number",
+    "help": "Price of a million new (written) and reused (cache-hit) input tokens. A price given on the command line wins over the one saved in the totals file; `POST /api/pricing` changes them while the server runs."
+  },
+  {
+    "scope": "server",
+    "key": "cost-cache-hit",
+    "type": "number",
+    "help": "Price of a million new (written) and reused (cache-hit) input tokens. A price given on the command line wins over the one saved in the totals file; `POST /api/pricing` changes them while the server runs."
+  },
+  {
+    "scope": "model",
+    "key": "chat-template-file",
+    "type": "string",
+    "help": "A chat template on disk used instead of the pack's `tokenizer/chat_template.jinja`, or the bundled one when the pack has none. The dialect stays the pack's: the file has to write the markers the model's own template writes (thinking, tool calls, turn ends) for the reply to be parsed. Refused on a model whose chat is written by its own encoder rather than Jinja (`deepseek41`, `mistral5`, `ernie55`, Qwen4)."
+  },
+  {
+    "scope": "model",
+    "key": "min-free-vram-wait",
+    "type": "number",
+    "help": "How long a load waits for the VRAM to come back above `min-free-vram-mib` before it answers 503; the same wait covers a wake from sleep. `0` waits without a limit: the request holds its model's turn until the memory is free, so what ends it is the memory or the server shutting down, not a ceiling. [memory floors](../running.md#memory-floors)"
+  },
+  {
+    "scope": "model",
+    "key": "max-running",
+    "type": "string",
+    "help": "The most requests that run at once, vLLM's `max_num_seqs` (running.md). 1 given is the same as leaving it out, on every model. The batch windows and the slots' shared buffers are sized for it at start, so more slots reserve more memory. Slots come from the model's KV pool, made beside one conversation of the whole `max-context`, on one card or several: a card that cannot hold them all beside it gets fewer (the start log says how many), never a smaller context. GLM and ERNIE run one slot and refuse it."
+  },
+  {
+    "scope": "model",
+    "key": "kv-pool",
+    "type": "string",
+    "help": "A model with a KV pool backs every slot's cells from one pool, each slot reaching the whole `max-context`. `true`: it grows and shrinks with the conversations. A count (`300000`, `\"300k\"`, `\"1M\"`): that many tokens of KV held from start, a floor; above it the pool grows and shrinks as with `true`. `\"full\"`: each of `max-running` slots holds its whole `max-context`, all allocated at start and never trimmed (`max-running` 1 holds one). A floor that does not fit is refused with the largest count that does."
+  },
+  {
+    "scope": "model",
+    "key": "vision-cache-mib",
+    "type": "integer",
+    "help": "Server cache for encoded images and videos per encoder. Raise it above the combined embedding size to reuse long videos. Active requests can exceed this budget. Zero drops entries after use. With `media-cache` on, verified bytes also occupy RAM. The engine handle cache has its own limit."
+  },
+  {
+    "scope": "model",
+    "key": "media-cache",
+    "type": "boolean",
+    "help": "With `vision` `dynamic`: an image seen before is sent to the engine as the embeddings it still holds, not encoded again, when the engine supports it."
+  },
+  {
+    "scope": "model",
+    "key": "gpu",
+    "type": "string",
+    "help": "Cards, numbered as `nvidia-smi`. The first is the main card; `all` is every visible card in order. Unset with more cards visible: one warning at start. `basalt` and `basalt-bench` take it too. [GPUs](gpus.md)"
+  },
+  {
+    "scope": "model",
+    "key": "gpu-mode",
+    "type": "string",
+    "help": "What the cards do together. Required when `gpu` names two or more cards, an error with one. `basalt` and `basalt-bench` take it too. [GPUs](gpus.md#modes)",
+    "choices": [
+      "peer",
+      "split",
+      "tensor",
+      "pool"
+    ]
+  },
+  {
+    "scope": "model",
+    "key": "gpu-share",
+    "type": "string",
+    "help": "Relative shares, one positive number per card in the order of `gpu`. `basalt` and `basalt-bench` take it too. [GPUs](gpus.md#shares)"
+  },
+  {
+    "scope": "model",
+    "key": "fit-max-tokens",
+    "type": "boolean",
+    "help": "Clamp `max_tokens` to the remaining context instead of a 400."
+  },
+  {
+    "scope": "model",
+    "key": "grammar",
+    "type": "boolean",
+    "help": "Hold tool calls and JSON formats (`json_object`, `json_schema`) to their schema inside the engine. Without it, other JSON formats are refused with 400."
+  },
+  {
+    "scope": "model",
+    "key": "idle-unload",
+    "type": "number",
+    "help": "Unload after this long idle. Frees VRAM for other programs."
+  },
+  {
+    "scope": "model",
+    "key": "idle-sleep",
+    "type": "number",
+    "help": "Sleep after this long idle: VRAM freed, RAM kept, wake in seconds. Linux only. [running](../running.md#sleep---idle-sleep)"
+  },
+  {
+    "scope": "model",
+    "key": "temperature",
+    "type": "number",
+    "help": "Default for a request that leaves the field out. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "top-p",
+    "type": "number",
+    "help": "Default for a request that leaves the field out. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "top-k",
+    "type": "integer",
+    "help": "Default for a request that leaves the field out. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "min-p",
+    "type": "number",
+    "help": "Default for a request that leaves the field out. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "presence-penalty",
+    "type": "number",
+    "help": "Default for a request that leaves the field out. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "frequency-penalty",
+    "type": "number",
+    "help": "Default for a request that leaves the field out. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "repetition-penalty",
+    "type": "number",
+    "help": "Default for a request that leaves the field out. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "penalty-last-n",
+    "type": "integer",
+    "help": "Default for a request that leaves the field out. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "seed",
+    "type": "integer",
+    "help": "Default for a request that leaves the field out. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "min-free-vram-mib",
+    "type": "integer",
+    "help": "Load an unloaded model only when this much VRAM is free; else 503."
+  },
+  {
+    "scope": "model",
+    "key": "reasoning-effort",
+    "type": "string",
+    "help": "Reasoning effort for requests that name no effort, thinking switch or budget. See [sampling](sampling.md).",
+    "choices": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  {
+    "scope": "model",
+    "key": "terse",
+    "type": "boolean",
+    "help": "Append the Qwen Sharp terse block to the prompt of a request that sets no `chat_template_kwargs.terse`; a request's own value wins. Qwen4 only. See [sampling](sampling.md)."
+  },
+  {
+    "scope": "model",
+    "key": "reasoning-budget-tokens",
+    "type": "integer",
+    "help": "Thinking budget for requests that name none. A request's own value wins."
+  },
+  {
+    "scope": "model",
+    "key": "reasoning-wrap-up",
+    "type": "string",
+    "help": "At the thinking budget, `bare` writes only the closing marker. `model` adds the model's wrap-up sentence if available and it fits. See [sampling](sampling.md#thinking).",
+    "choices": [
+      "model",
+      "bare"
+    ]
+  },
+  {
+    "scope": "model",
+    "key": "thinking-loop-tokens",
+    "type": "integer",
+    "help": "End thinking when one token repeats this many times in a row; `0` turns it off."
+  },
+  {
+    "scope": "model",
+    "key": "thinking-max-codeblocks",
+    "type": "integer",
+    "help": "End thinking once it completes this many fenced code blocks (` ``` `); `0` turns it off (e.g. `6` to `8`)."
+  },
+  {
+    "scope": "model",
+    "key": "video-max-tokens",
+    "type": "integer",
+    "help": "The most image tokens one video takes over all its frames. Video needs `vision` and FFmpeg 6, 7, 8 or 9 on the machine. [running](../running.md#video)"
+  },
+  {
+    "scope": "model",
+    "key": "answer-room",
+    "type": "string",
+    "help": "Output tokens kept for closing the thinking and the answer: `auto`, or a fixed number (`0`: none). See [sampling](sampling.md#thinking)."
+  },
+  {
+    "scope": "engine",
+    "key": "expert-profile",
+    "type": "string",
+    "help": "Which experts start in VRAM."
+  },
+  {
+    "scope": "engine",
+    "key": "ple-io",
+    "type": "string",
+    "help": "Qwen4-35B-A3B, DeepSeek and Hy4-flash (the models with an n-gram table). `direct`: rows are read from the SSD in 4 KiB reads, so the table takes no RAM of its own; `ram`: the whole table is locked in RAM at start (in transparent huge pages where the system gives them), which reads its rows faster and takes the RAM. A rotational disk needs `ram`. On ZFS, keep the pack on a dataset with a small `recordsize` such as 16K: each of these reads fetches a whole record, so 1M records slow both prompts and decode. Set it before copying the pack there; a file keeps the record size it was written with. On Linux the GPU driver holds the lock, so the process's locked-memory limit (`ulimit -l`, systemd `LimitMEMLOCK`) does not cap it.",
+    "choices": [
+      "direct",
+      "ram"
+    ]
+  },
+  {
+    "scope": "engine",
+    "key": "ple-row-cache",
+    "type": "integer",
+    "help": "Qwen4-35B-A3B and DeepSeek V4.1. Bounded cache of fetched n-gram rows with `--ple-io direct`. Row size depends on the pack. The index uses 8 bytes per slot up front; row data is allocated as the cache fills. `--ple-io ram` loads the table instead."
+  },
+  {
+    "scope": "engine",
+    "key": "ple-inflight",
+    "type": "integer",
+    "help": "Qwen4-35B-A3B. Outstanding SSD reads of the n-gram table with `ple-io direct`."
+  },
+  {
+    "scope": "engine",
+    "key": "kv-resident",
+    "type": "integer",
+    "help": "Qwen3.8-Flash-Next, Qwen4-35B-A3B and Qwen3.8-27B: keep N cells of KV in VRAM and the rest in pinned RAM (`int8`, `k8v5` and `nvfp4` slots share batch windows on Flash-Next/Qwen4-35B-A3B; Qwen3.8-27B keeps the first N positions on the card and reads the rest over the bus, [guide](../models/qwen38-27b.md#memory)). Mistral 5 Nano: `host` backs elastic KV cache cells with NVIDIA host NUMA VMM (pinned host RAM mapped into the GPU) instead of VRAM, freeing VRAM for expert homes; numeric N > 0 and `auto` are refused. Muse Glimmer 1.5: `host` backs the 13 global layers' elastic KV cache cells with NVIDIA host NUMA VMM (pinned host RAM mapped into the GPU) while keeping the sliding-window rings in VRAM; `auto` keeps as many global layers in VRAM as fit and spills only the overflow to host NUMA VMM; numeric N > 0 is refused."
+  },
+  {
+    "scope": "engine",
+    "key": "kv-disk",
+    "type": "string",
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Back streamed K/V blocks on disk in `DIR` (unbuffered `DirectFile` I/O), keeping only VRAM resident slots, compact scales, and a small staging ring in RAM. Supports `--kv int8` (codes + scales) and unquantized `--kv fp16` (raw FP16 blocks). Requires an explicit positive `--kv-resident N` (min 20,480; from 10 verify rows, 2,056 cells a row), and a single active conversation."
+  },
+  {
+    "scope": "engine",
+    "key": "mtp-window",
+    "type": "integer",
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. The MTP drafter attends to the last N cells."
+  },
+  {
+    "scope": "engine",
+    "key": "stop-eos",
+    "type": "boolean",
+    "help": "Stop at an end-of-turn token."
+  },
+  {
+    "scope": "engine",
+    "key": "eos-ids",
+    "type": "string",
+    "help": "The end-of-turn tokens."
+  },
+  {
+    "scope": "engine",
+    "key": "prompt-cache-root",
+    "type": "integer",
+    "help": "Checkpoint the end of the system prompt when it is at least this long."
+  },
+  {
+    "scope": "engine",
+    "key": "stall-seconds",
+    "type": "integer",
+    "help": "End the engine when a served request's heartbeat (a token, a prompt chunk, a verify window) stops for this long, so the server starts it again instead of a stuck kernel holding the GPU. Raise it on a pack whose prompt layers read experts from the SSD: such a layer can take longer than a decode step, and at the default it is ended mid-read (#1076)."
+  },
+  {
+    "scope": "engine",
+    "key": "max-new",
+    "type": "integer",
+    "help": "Tokens to generate."
+  },
+  {
+    "scope": "engine",
+    "key": "rope-scaling",
+    "type": "string",
+    "help": "Flash-Next and Qwen3.8-27B. Extend past the trained length (Qwen3.8-27B: `--max-context` up to 262,144 x `rope-scale`). Fixed for the run, and it changes every position's rotation, short prompts too ([precision](../precision/qwen38-27b.md#context-past-262144))."
+  },
+  {
+    "scope": "engine",
+    "key": "rope-scale",
+    "type": "number",
+    "help": "Flash-Next and Qwen3.8-27B. Factor for `linear` and `yarn`."
+  },
+  {
+    "scope": "engine",
+    "key": "rope-freq-base",
+    "type": "number",
+    "help": "Flash-Next and Qwen3.8-27B. Raw RoPE values. Leave at 0 unless you know them."
+  },
+  {
+    "scope": "engine",
+    "key": "rope-freq-scale",
+    "type": "number",
+    "help": "Flash-Next and Qwen3.8-27B. Raw RoPE values. Leave at 0 unless you know them."
+  },
+  {
+    "scope": "engine",
+    "key": "yarn-orig-ctx",
+    "type": "number",
+    "help": "Flash-Next and Qwen3.8-27B. YaRN parameters, as in llama.cpp."
+  },
+  {
+    "scope": "engine",
+    "key": "yarn-ext-factor",
+    "type": "number",
+    "help": "Flash-Next and Qwen3.8-27B. YaRN parameters, as in llama.cpp."
+  },
+  {
+    "scope": "engine",
+    "key": "yarn-attn-factor",
+    "type": "number",
+    "help": "Flash-Next and Qwen3.8-27B. YaRN parameters, as in llama.cpp."
+  },
+  {
+    "scope": "engine",
+    "key": "yarn-beta-fast",
+    "type": "number",
+    "help": "Flash-Next and Qwen3.8-27B. YaRN parameters, as in llama.cpp."
+  },
+  {
+    "scope": "engine",
+    "key": "yarn-beta-slow",
+    "type": "number",
+    "help": "Flash-Next and Qwen3.8-27B. YaRN parameters, as in llama.cpp."
+  },
+  {
+    "scope": "engine",
+    "key": "greedy",
+    "type": "boolean",
+    "help": "Argmax decoding."
+  },
+  {
+    "scope": "engine",
+    "key": "no-capture",
+    "type": "boolean",
+    "help": "Run layers directly, not as graphs. Needs `--no-pool`."
+  },
+  {
+    "scope": "engine",
+    "key": "vision-external",
+    "type": "boolean",
+    "help": "The server takes images whose embeddings come from `basalt-vision --model FILE` (the server's `vision` with a GPU number starts it)."
+  },
+  {
+    "scope": "engine",
+    "key": "release-vram-commit",
+    "type": "boolean",
+    "help": "Flash-Next only, Windows. Release eligible GPU eviction backing allocations of at least 64 MiB created after context setup once the model is loaded and between requests. If another program then pushes the engine's VRAM out, the engine can hang."
+  },
+  {
+    "scope": "engine",
+    "key": "prompt-cache",
+    "type": "integer",
+    "help": "Conversation checkpoints a conversation keeps, about 118 MB of RAM each on Flash-Next. `0` reads every prompt from the start."
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-mib",
+    "type": "integer",
+    "help": "RAM budget for parked conversations, including those from idle slots."
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-page-lock",
+    "type": "string",
+    "help": "Page-lock the parked conversation RAM tier. With `\"off\"` the tier still works and the OS can swap its pages out.",
+    "choices": [
+      "on",
+      "off"
+    ]
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-prefault-mib",
+    "type": "integer",
+    "help": "Optional background preparation of host buffers for Qwen4 and Mistral 5 conversation parking. The ready and in-flight buffers share the RAM cache budget when enabled."
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-slots",
+    "type": "integer",
+    "help": "Most ordinary parked conversations; idle slots have their own count limit within the same RAM budget."
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-min-free-mib",
+    "type": "integer",
+    "help": "Physical RAM kept free when parking."
+  },
+  {
+    "scope": "engine",
+    "key": "ram-reserve-mib",
+    "type": "integer",
+    "help": "RAM left free for the rest of the system. The expert tiers take what is above it after the engine's own host buffers, and the serving RAM guard holds it. `0` keeps nothing and turns the guard off. [memory floors](../running.md#memory-floors)"
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-min-tokens",
+    "type": "integer",
+    "help": "Park only conversations of at least this many tokens."
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-idle-seconds",
+    "type": "integer",
+    "help": "An idle conversation leaves VRAM once it has had no turn for this long: to RAM or the disk tier when one takes it, else it is dropped. Its cells go back to the KV pool and the expert cache. When a running request wants its room, an expired conversation no tier takes is dropped too, where without this setting it stays in VRAM."
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-disk-min-tokens",
+    "type": "integer",
+    "help": "Store on disk only conversations of at least this many tokens; RAM parking is unchanged."
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-disk-queue-mib",
+    "type": "integer",
+    "help": "RAM limit for queued snapshots, including the one being written. Direct writes from a session bypass this limit; a park the RAM tier cannot hold is written from the session (`conversation-cache-park-mode`). Set `conversation-cache-disk-mib` to 0 to disable disk caching. [running](../running.md#conversations-on-disk---conversation-cache-disk-mib)"
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-eviction",
+    "type": "string",
+    "help": "Which parked conversation leaves the RAM cache first under pressure: the oldest, or the one whose reuse saves the least prompt reading per MiB kept.",
+    "choices": [
+      "lru",
+      "value"
+    ]
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-park-mode",
+    "type": "string",
+    "help": "How a park reaches the disk tier. `auto` streams from the session when the RAM tier cannot hold the image or RAM cannot admit it. It also prefers streaming idle slots on integrated GPUs. `stream` streams wherever the disk tier will take it. `image` holds the whole image in RAM until the writer has it. [running](../running.md#conversations-on-disk---conversation-cache-disk-mib)",
+    "choices": [
+      "auto",
+      "stream",
+      "image"
+    ]
+  },
+  {
+    "scope": "engine",
+    "key": "conversation-cache-dir",
+    "type": "string",
+    "help": "Another folder for the disk tier."
+  },
+  {
+    "scope": "engine",
+    "key": "vram-elastic",
+    "type": "boolean",
+    "help": "Flash-Next only. Hold the expert cache in segments so `POST /v1/vram` can lend VRAM between requests ([queued while a request runs](../running.md#lending-vram-post-v1vram))."
+  },
+  {
+    "scope": "engine",
+    "key": "vram-segment-mib",
+    "type": "integer",
+    "help": "Flash-Next only. Segment size for `vram-elastic`."
+  },
+  {
+    "scope": "engine",
+    "key": "loop",
+    "type": "string",
+    "help": "Qwen4-35B-A3B loop adapter directory or safetensors file."
+  },
+  {
+    "scope": "engine",
+    "key": "loop-depth",
+    "type": "integer",
+    "help": "Core passes up to the trained depth."
+  },
+  {
+    "scope": "engine",
+    "key": "loopcd-omega",
+    "type": "number",
+    "help": "LoopCD guidance weight. Zero turns it off."
+  },
+  {
+    "scope": "engine",
+    "key": "loopcd-ref",
+    "type": "string",
+    "help": "Compare to the first or penultimate pass.",
+    "choices": [
+      "first",
+      "penult"
+    ]
+  },
+  {
+    "scope": "engine",
+    "key": "loopcd-outlier-thresh",
+    "type": "number",
+    "help": "LoopCD outlier threshold. Zero turns it off."
+  },
+  {
+    "scope": "engine",
+    "key": "prompt-cache-every",
+    "type": "integer",
+    "help": "On one card, keep up to four checkpoints in RAM at multiples of N tokens so a changed message can resume before the edit. Requires `--prompt-cache`. Muse Glimmer needs a multiple of 2048 to align with its prompt chunks. Qwen4-exp packs (Flash-Next, Qwen4-35B-A3B) need every expert in the expert cache and can round differently when a read is cut at a checkpoint."
+  },
+  {
+    "scope": "engine",
+    "key": "turn-token",
+    "type": "integer",
+    "help": "The token that opens a chat turn; checkpoints go at the last one."
+  },
+  {
+    "scope": "engine",
+    "key": "tail-role-token",
+    "type": "integer",
+    "help": "A short trailing turn that opens with this token keeps the checkpoint in front of it."
+  },
+  {
+    "scope": "engine",
+    "key": "short-read",
+    "type": "integer",
+    "help": "Flash-Next only. A fresh part of at most N tokens is read through decode windows."
+  },
+  {
+    "scope": "engine",
+    "key": "suffix-draft",
+    "type": "integer",
+    "help": "Every model but GLM, Mistral 5 Nano and Muse Glimmer 1.5. Prompt lookup: fill a window from an earlier repeat of at least N tokens. Its index takes host RAM by `max-context`: 64 MiB per slot at 262,144 tokens."
+  },
+  {
+    "scope": "engine",
+    "key": "dmtp-weights",
+    "type": "string",
+    "help": "the dmtp drafter's projections: nvfp4 (default) or bf16 (an A/B arm)",
+    "choices": [
+      "bf16",
+      "nvfp4"
+    ]
+  },
+  {
+    "scope": "engine",
+    "key": "draft-vocab",
+    "type": "string",
+    "help": "The token list the drafter's head scores. Inkling 2 Mini and Mistral 5 Nano: a text list of ids (the DFlash 2 drafter's, the MTP block's), `none` scores the whole vocabulary. Qwen4-35B-A3B: int32 ids (the converter's `--draft-vocab` form, checked at start) in place of the pack's `mtp/draft_vocab`; a head that scores the whole vocabulary refuses it. [drafting](../models/qwen4-35b-a3b.md#drafting)"
+  },
+  {
+    "scope": "engine",
+    "key": "relaxed-drafting",
+    "type": "json",
+    "help": "Flash-Next only. **Changes output.** Under sampling, keeps a draft the model gives probability P or more. Greedy, `logit_bias`, JSON and tool calls stay exact. [precision](../precision/qwen38-flash-next.md#relaxed-drafting)"
+  },
+  {
+    "scope": "engine",
+    "key": "route-tail-skip",
+    "type": "json",
+    "help": "Flash-Next, Qwen4-35B-A3B, DeepSeek, Hy4-flash and ERNIE-5.5-Flash. **Changes output.** Skips experts no GPU holds when they rank R or lower in every window entry; alone, R is k-1. Flash-Next and Qwen4-35B-A3B: needs the device MoE tail. [precision](../precision/qwen38-flash-next.md#lossy-routing-flags)"
+  },
+  {
+    "scope": "engine",
+    "key": "route-prior",
+    "type": "json",
+    "help": "Flash-Next, Qwen4-35B-A3B, DeepSeek, Hy4-flash and ERNIE-5.5-Flash. **Changes output.** Adds LAMBDA to held experts' router scores; alone, LAMBDA is 0.5 (DeepSeek 0.1, Hy4-flash 0.01, ERNIE-5.5-Flash 0.05). Flash-Next and Qwen4-35B-A3B: needs the device MoE tail. [precision](../precision/qwen38-flash-next.md#lossy-routing-flags)"
+  },
+  {
+    "scope": "engine",
+    "key": "script-filter",
+    "type": "string",
+    "help": "Suppress cross-lingual script leakage (CJK, Hangul, Kana, Cyrillic, Thai, Arabic, Hebrew, Devanagari) in `--serve` without touching the unhit hot path (hits incur one masked redraw): `auto` applies a `-10` logit penalty on scripts absent from the system/last user turn with adaptive unlock. If the chat template puts the last user’s text directly after the turn marker or user role, a leading English instruction such as `Translate this sentence into Japanese.` also allows the target script from the first token. Recognised targets are Japanese, Chinese, Korean, Russian, Thai, Arabic, Hebrew and Hindi. `ban-cjk` hard-bans (`-inf`) CJK/Hangul even on Chinese/Korean prompts; `ban-latin` keeps Latin inside code spans and fences. Overridable per request via `script_filter`.",
+    "choices": [
+      "auto",
+      "ban-cjk",
+      "ban-latin",
+      "off"
+    ]
+  },
+  {
+    "scope": "engine",
+    "key": "mtp-max-t",
+    "type": "integer",
+    "help": "Flash-Next only. Caps the MTP's own windows."
+  },
+  {
+    "scope": "engine",
+    "key": "lptune",
+    "type": "boolean",
+    "help": "Qwen4-35B or Qwen3.8-27B on one GPU. Applies one live recurrent edit per response and reuses only matching prefill checkpoints."
+  },
+  {
+    "scope": "engine",
+    "key": "lptune-file",
+    "type": "string",
+    "help": "The published Qwen4-35B or Qwen3.8-27B Efficient tensor file for --lptune."
+  },
+  {
+    "scope": "engine",
+    "key": "lptune-strength",
+    "type": "number",
+    "help": "Finite nonnegative LPTune strength. Zero bypasses the edit."
+  },
+  {
+    "scope": "engine",
+    "key": "prefill",
+    "type": "string",
+    "help": "Flash-Next and Qwen4-35B-A3B. Prompt chunk size. `auto` can shorten the first chunk to overlap n-gram reads."
+  },
+  {
+    "scope": "engine",
+    "key": "no-pool",
+    "type": "boolean",
+    "help": "Skip the CPU expert pool: the GPU-only floor."
+  },
+  {
+    "scope": "engine",
+    "key": "reproducible",
+    "type": "boolean",
+    "help": "Decisions that otherwise follow measured times use fixed costs: the draft policy prices a window by its size's prior shape, batch rounds take their fixed rules, the adaptive tier takes each step at a fixed round (waiting for its copies), the prompt split keeps its first cut, and the expert split plans with the link rate the driver reports (generation and width, not probed) and the pool's prior cost. Greedy requests replayed one at a time from the same start then repeat their text and expert placement; concurrent requests repeat only when they are admitted at the same windows. The elastic KV plans its expert-cache cuts from the free VRAM after startup checkpoint reservation (rounded to 32 MiB). If that query fails, it uses live room; otherwise only live room more than 256 MiB below the plan overrides it. Both fallbacks warn. It changes which path computes an expert (GPU or CPU), not the arithmetic of either. `qwen4exp` packs (Flash-Next, Qwen4-MoE) have all of these; other models the draft policy, and the batch rounds where the model measures them (DeepSeek V4.1, Mistral 5). For benchmarks; against `--diag-tier-frozen`: [placement](placement.md). Config: `\"reproducible\": true` under `engine`."
+  },
+  {
+    "scope": "engine",
+    "key": "expert-cache",
+    "type": "string",
+    "help": "Expert blobs kept in VRAM. `auto` takes what fits after weights, session and reserve. A count is honoured exactly or the start is refused with a one-line message (what fits, the free VRAM, the reserve); it is never trimmed."
+  },
+  {
+    "scope": "engine",
+    "key": "peer-exclusive",
+    "type": "boolean",
+    "help": "with --resident-experts: experts on the peer are held only there, not also in RAM (less RAM). The peer is filled from the file; swaps move peer-held experts between the GPUs and RAM through host memory. Auto when not set (on only when it keeps every expert off the SSD)."
+  },
+  {
+    "scope": "engine",
+    "key": "no-prompt-split",
+    "type": "boolean",
+    "help": "Qwen4-35B-A3B peer mode: read long prompts entirely on the main card. The peer still computes its experts' rows."
+  },
+  {
+    "scope": "engine",
+    "key": "peer-reserve-mib",
+    "type": "string",
+    "help": "VRAM each peer card keeps free (a list gives one value per peer, in `gpu` order) after its experts and prompt buffers. Raise it when the start says the peer's buffers do not fit. [GPUs](gpus.md#two-16-gb-cards)"
+  },
+  {
+    "scope": "engine",
+    "key": "adapt-every",
+    "type": "integer",
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. An adaptive round every N windows. [adaptive](adaptive.md)"
+  },
+  {
+    "scope": "engine",
+    "key": "adapt-decay",
+    "type": "number",
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Factor applied to routing counts after each round. [adaptive](adaptive.md)"
+  },
+  {
+    "scope": "engine",
+    "key": "prefill-cpu-share",
+    "type": "number",
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Share of streamed prompt experts the CPU computes. Fixed, so output is the same run to run."
+  },
+  {
+    "scope": "engine",
+    "key": "adapt-swaps",
+    "type": "integer",
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Most experts one round swaps into the main GPU. [adaptive](adaptive.md)"
+  },
+  {
+    "scope": "engine",
+    "key": "peer-adapt-swaps",
+    "type": "integer",
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Most experts one round swaps into the peer card."
+  },
+  {
+    "scope": "engine",
+    "key": "pool-workers",
+    "type": "integer",
+    "help": "CPU expert pool worker count. Auto when not set: every physical core except the one the host loop spins on (on a hybrid CPU, with --pool-affinity auto: P-cores minus 1 plus the E-cores, or fewer, down to half the E-cores, so that an eighth of the logical CPUs (at least two) stay free; p-cores: P-cores minus 1; on a non-hybrid SMT CPU with neither pool flag set: physical worker cores plus half the SMT siblings, leaving at least 2 logical processors beside the host thread), lowered so the workers and the host thread fit a cgroup CPU quota (container CPU limit). On a hybrid or non-hybrid SMT CPU with neither pool flag set, most models' first decode windows measure that count against the smaller count (half the E-cores on hybrid, physical worker cores on SMT) and keep the faster of the two (within 2%: the smaller); a count between them is not measured."
+  },
+  {
+    "scope": "engine",
+    "key": "pool-affinity",
+    "type": "string",
+    "help": "Cores counted for automatic pool sizing (and on hybrid CPUs, p-cores restricts workers to the performance cores): all (physical cores), auto (default, P-cores and E-cores, unpinned) or p-cores (P-cores only). Each count excludes one core for the host. On non-hybrid CPUs all modes count the same cores. If these span multiple L3 caches, the pool may limit each worker to cores sharing one cache even with an explicit --pool-workers count.",
+    "choices": [
+      "auto",
+      "p-cores",
+      "all"
+    ]
+  },
+  {
+    "scope": "engine",
+    "key": "mmap-experts",
+    "type": "boolean",
+    "help": "Qwen3.8-Flash-Next, Qwen4-35B-A3B and Mistral 5 Nano. Use a file mapping instead of the RAM copy (Mistral 5 keeps VRAM homes pinned and backs off-card experts via mmap). The first rounds after a restart run slower while pages fault in, so drop them from benchmarks."
+  },
+  {
+    "scope": "engine",
+    "key": "resident-cpu-experts",
+    "type": "boolean",
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. With `mmap-experts`: keep RAM-resident experts in ordinary RAM."
+  }
+]

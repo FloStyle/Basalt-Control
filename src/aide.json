@@ -1,0 +1,554 @@
+{
+  "pool-spread": [
+    "Répartition des requêtes",
+    "Répartit les demandes sans identifiant de session entre les instances disponibles. En cas d’égalité, privilégie celles qui ont déjà lu le début du texte."
+  ],
+  "no-ui": [
+    "API seule",
+    "Désactive la console web et ses routes de suivi. Certaines statistiques du lanceur peuvent devenir indisponibles."
+  ],
+  "more-samplers": [
+    "Échantillonnage avancé",
+    "Autorise TFS, Typical, Top A, XTC, le lissage et la température dynamique. Pour ces options, régler Top K entre 1 et 64."
+  ],
+  "gbnf-grammar": [
+    "Grammaires personnalisées",
+    "Autorise les clients à imposer une grammaire GBNF ou un schéma JSON. Les formats d’outils gardent leur réglage distinct."
+  ],
+  "session-headers": [
+    "En-têtes de session",
+    "Indique les en-têtes HTTP à lire en priorité pour retrouver la conversation associée à une requête."
+  ],
+  "max-payload-mib": [
+    "Taille des requêtes · Mio",
+    "Limite la taille du corps de chaque requête. Au-delà, le serveur répond par une erreur HTTP 413."
+  ],
+  "request-lines": [
+    "Résumé des requêtes",
+    "Ajoute une ligne récapitulative par requête dans la sortie du serveur."
+  ],
+  "log-colors": [
+    "Couleurs du journal",
+    "Auto adapte les couleurs au terminal. Choisir off pour éviter les codes de couleur dans les fichiers texte."
+  ],
+  "lazy": [
+    "Chargement à la demande",
+    "Démarre sans charger les poids. La première requête attendra le chargement du modèle."
+  ],
+  "model-cache-mib": [
+    "Modèles en attente · Mio",
+    "Sous Linux, garde en RAM les modèles récemment déchargés pour accélérer le retour à l’un d’eux."
+  ],
+  "max-loaded-models": [
+    "Modèles simultanés",
+    "Limite les modèles chargés ensemble. Deux modèles chargés ne peuvent pas partager la même carte graphique."
+  ],
+  "max-queue": [
+    "File d’attente",
+    "Nombre maximal de requêtes en attente. Quand la file est pleine, le serveur renvoie une erreur HTTP 429."
+  ],
+  "queue-timeout": [
+    "Délai en file d’attente",
+    "Durée maximale avant la prise en charge d’une requête. Une fois ce délai dépassé, le serveur répond par une erreur HTTP 503."
+  ],
+  "tfs": [
+    "Filtrage TFS",
+    "Coupe la fin de la distribution des probabilités. 0 ou 1 désactive le filtre. Nécessite l’échantillonnage avancé."
+  ],
+  "typical": [
+    "Échantillonnage typique",
+    "Privilégie les tokens dont la probabilité est typique du contexte. 0 ou 1 désactive ce filtre avancé."
+  ],
+  "top-a": [
+    "Seuil Top A",
+    "Écarte les tokens sous ce seuil multiplié par le carré de la probabilité maximale. 0 désactive ce filtre avancé."
+  ],
+  "xtc-threshold": [
+    "Seuil XTC",
+    "Entre 0 et 0,5. Les tokens au-dessus de ce seuil peuvent être écartés pour diversifier la réponse si XTC est actif."
+  ],
+  "xtc-probability": [
+    "Fréquence XTC",
+    "Probabilité entre 0 et 1 d’écarter les candidats les plus attendus. 0 désactive ce filtre avancé."
+  ],
+  "dynatemp-min": [
+    "Température minimale",
+    "Valeur utilisée quand le modèle est sûr de son choix. Si elle égale le maximum, la température dynamique est désactivée."
+  ],
+  "dynatemp-max": [
+    "Température maximale",
+    "Plafond de température lorsque plusieurs tokens sont aussi plausibles. Nécessite l’échantillonnage avancé."
+  ],
+  "dynatemp-exponent": [
+    "Courbe de température",
+    "Règle la variation entre les températures minimale et maximale. Une valeur supérieure à 1 retarde la hausse quand l’incertitude augmente."
+  ],
+  "smoothing-factor": [
+    "Intensité du lissage",
+    "Modifie les écarts entre les scores des tokens avant le tirage. 0 désactive le lissage avancé."
+  ],
+  "smoothing-curve": [
+    "Courbe de lissage",
+    "Ajuste la forme du lissage des scores. Sans effet si l’intensité du lissage est nulle."
+  ],
+  "thinking-temperature": [
+    "Température de réflexion",
+    "Fixe la diversité pendant la réflexion du modèle. La température normale reprend ensuite pour la réponse."
+  ],
+  "force-call-on-reopen": [
+    "Appel d’outil forcé",
+    "Si le modèle entame une seconde réflexion sans avoir répondu ni appelé d’outil, impose un appel parmi les outils proposés."
+  ],
+  "health-loading": [
+    "État pendant le chargement",
+    "Choisir 503 si un client considère toute réponse HTTP 200 comme prête. Avec 200, le client doit lire le champ loaded."
+  ],
+  "cost-in": [
+    "Coût d’entrée · $/M",
+    "Prix fictif en dollars par million de tokens reçus, utilisé pour estimer le coût affiché."
+  ],
+  "cost-out": [
+    "Coût de sortie · $/M",
+    "Prix fictif en dollars par million de tokens générés, utilisé pour estimer le coût affiché."
+  ],
+  "cost-cache-write": [
+    "Écriture en cache · $/M",
+    "Tarif estimé en dollars par million de nouveaux tokens enregistrés en cache. Ne change pas le cache lui-même."
+  ],
+  "cost-cache-hit": [
+    "Réutilisation du cache · $/M",
+    "Tarif estimé en dollars par million de tokens réutilisés depuis le cache. Ne modifie pas les performances."
+  ],
+  "chat-template-file": [
+    "Modèle de conversation Jinja",
+    "Remplace le modèle de mise en forme du dialogue. Qwen4 utilise son propre encodeur et refuse ce réglage."
+  ],
+  "min-free-vram-wait": [
+    "Attente de VRAM libre",
+    "Durée maximale d’attente du seuil de VRAM avant une erreur HTTP 503. Avec 0, le serveur attend sans limite."
+  ],
+  "max-running": [
+    "Requêtes en parallèle",
+    "Augmenter ce nombre réserve plus de mémoire au démarrage. Sur une seule carte avec un long contexte, commencer par 1."
+  ],
+  "kv-pool": [
+    "Réserve de cache KV",
+    "Avec true, la mémoire suit la taille des conversations. Un nombre de tokens fixe un minimum. La valeur full réserve tous les contextes dès le départ."
+  ],
+  "vision-cache-mib": [
+    "Cache visuel · Mio",
+    "Conserve en mémoire les représentations des images et vidéos déjà encodées. 0 libère les entrées après utilisation."
+  ],
+  "media-cache": [
+    "Réutilisation des médias",
+    "En vision dynamique, réutilise les représentations encore disponibles pour ne pas encoder plusieurs fois la même image."
+  ],
+  "gpu": [
+    "Cartes graphiques",
+    "Choisit les cartes par numéro NVIDIA. La première sera la carte principale. Le mode all sélectionne toutes les cartes visibles."
+  ],
+  "gpu-mode": [
+    "Mode multi-GPU",
+    "Définit comment plusieurs cartes se répartissent le travail. Laisser ce champ vide avec une seule carte."
+  ],
+  "gpu-share": [
+    "Répartition entre cartes",
+    "Donner un poids positif par carte dans l’ordre des GPU sélectionnés. Une valeur plus élevée attribue une part plus importante."
+  ],
+  "fit-max-tokens": [
+    "Adapter la longueur de sortie",
+    "Réduit la réponse à la place disponible dans le contexte au lieu de refuser la requête."
+  ],
+  "grammar": [
+    "Sorties structurées",
+    "Contraint les appels d’outils et les sorties JSON à respecter le schéma demandé pendant la génération."
+  ],
+  "idle-unload": [
+    "Déchargement automatique",
+    "Libère la mémoire du modèle après cette durée d’inactivité. La prochaine demande attendra un nouveau chargement."
+  ],
+  "idle-sleep": [
+    "Mise en veille",
+    "Sous Linux, libère la VRAM après une période inactive et garde les poids en RAM pour accélérer le réveil."
+  ],
+  "temperature": [
+    "Température",
+    "Une valeur basse rend le choix plus prévisible. À 0, le modèle choisit le token le plus probable."
+  ],
+  "top-p": [
+    "Probabilité cumulée · Top P",
+    "Conserve les candidats les plus probables jusqu’à atteindre cette probabilité cumulée. 1 désactive le filtre."
+  ],
+  "top-k": [
+    "Nombre de candidats · Top K",
+    "Garde les K tokens les plus probables. 0 ou −1 désactive le filtre. Les échantillonneurs avancés nécessitent de 1 à 64."
+  ],
+  "min-p": [
+    "Probabilité relative · Min P",
+    "Écarte les tokens dont la probabilité est trop faible par rapport au meilleur candidat. 0 désactive le filtre."
+  ],
+  "presence-penalty": [
+    "Pénalité de présence",
+    "Une valeur positive réduit la probabilité d’un token déjà utilisé dans la fenêtre récente. 0 est neutre."
+  ],
+  "frequency-penalty": [
+    "Pénalité de fréquence",
+    "Une valeur positive pénalise davantage les tokens répétés souvent dans la fenêtre récente. 0 est neutre."
+  ],
+  "repetition-penalty": [
+    "Pénalité de répétition",
+    "Au-dessus de 1, freine la répétition des tokens récents. Une valeur excessive peut nuire à la cohérence. 1 est neutre."
+  ],
+  "penalty-last-n": [
+    "Fenêtre des pénalités",
+    "Nombre de tokens récents examinés pour calculer les pénalités de répétition. La valeur par défaut est 64."
+  ],
+  "seed": [
+    "Graine aléatoire",
+    "Fixe le point de départ du tirage pour faciliter les comparaisons. Le résultat peut encore varier avec le contexte et le moteur."
+  ],
+  "min-free-vram-mib": [
+    "VRAM libre requise · Mio",
+    "Le modèle attend que cette quantité de mémoire vidéo soit disponible avant de se charger."
+  ],
+  "reasoning-effort": [
+    "Effort de réflexion",
+    "Détermine l’effort par défaut si la requête ne précise ni budget ni mode de réflexion. Les choix dépendent du modèle."
+  ],
+  "terse": [
+    "Réponses concises",
+    "Demande à Qwen4 de répondre plus brièvement. Une consigne explicite du client reste prioritaire."
+  ],
+  "reasoning-budget-tokens": [
+    "Budget de réflexion",
+    "Nombre de tokens réservés à la réflexion si le client ne fixe pas de budget. Un budget élevé peut retarder la réponse."
+  ],
+  "reasoning-wrap-up": [
+    "Fin de réflexion",
+    "Au seuil du budget, bare ferme directement la réflexion. Le mode model ajoute la conclusion prévue par le modèle si elle tient."
+  ],
+  "thinking-loop-tokens": [
+    "Limite des répétitions",
+    "Termine la réflexion après ce nombre de répétitions consécutives du même token. 0 désactive la limite."
+  ],
+  "thinking-max-codeblocks": [
+    "Blocs de code en réflexion",
+    "Termine la réflexion après ce nombre de blocs de code complets. 0 désactive la limite."
+  ],
+  "video-max-tokens": [
+    "Budget vidéo",
+    "Nombre maximal de tokens visuels pour toute une vidéo. Le décodage demande la vision et une version compatible de FFmpeg."
+  ],
+  "answer-room": [
+    "Place pour la réponse",
+    "Réserve des tokens de sortie pour terminer la réflexion et répondre. Choisir auto pour laisser Basalt décider ou 0 pour ne rien réserver."
+  ],
+  "expert-profile": [
+    "Profil des experts",
+    "Fichier qui indique quels experts placer en mémoire vidéo au chargement du modèle."
+  ],
+  "ple-io": [
+    "Lecture des N-grammes",
+    "Le mode direct lit les lignes utiles sur SSD. Le mode ram immobilise la table entière en mémoire. Garder direct pour UD BF16."
+  ],
+  "ple-row-cache": [
+    "Lignes N-grammes en cache",
+    "Nombre de lignes du SSD à garder pour les réutiliser. Augmenter cette limite consomme davantage de RAM. 0 désactive ce cache."
+  ],
+  "ple-inflight": [
+    "Lectures SSD simultanées",
+    "Limite les lectures en cours de la table N-grammes en mode direct. Un nombre trop élevé peut saturer le disque."
+  ],
+  "kv-resident": [
+    "Cellules KV en VRAM",
+    "Sur Qwen4, garde ce nombre de positions en mémoire vidéo et transfère le reste en RAM verrouillée. Réduit la VRAM utilisée mais ajoute des transferts."
+  ],
+  "kv-disk": [
+    "Dossier du cache KV sur disque",
+    "Écrit les blocs KV sur disque. Exige INT8 ou FP16, une seule conversation et au moins 20 480 cellules résidentes. Incompatible avec NVFP4."
+  ],
+  "mtp-window": [
+    "Fenêtre du prédicteur MTP",
+    "Nombre de positions récentes que le prédicteur consulte. 0 utilise tout le contexte, ce qui peut ralentir les longues sessions."
+  ],
+  "stop-eos": [
+    "Arrêt en fin de tour",
+    "Termine la génération dès que le modèle émet un token de fin de tour."
+  ],
+  "eos-ids": [
+    "Identifiants de fin de tour",
+    "Spécifie les tokens qui signalent une fin de tour. Conserver ceux du modèle pour éviter un arrêt prématuré."
+  ],
+  "prompt-cache-root": [
+    "Seuil du message système",
+    "À partir de ce nombre de tokens, enregistre un point de reprise à la fin du message système pour réutiliser ses instructions."
+  ],
+  "stall-seconds": [
+    "Délai de blocage · s",
+    "Si une requête ne progresse plus pendant ce délai, le serveur relance le moteur. Un délai trop court peut interrompre des lectures longues."
+  ],
+  "max-new": [
+    "Longueur de génération",
+    "Définit le nombre maximal de nouveaux tokens à générer. La place restante dans le contexte limite aussi la réponse."
+  ],
+  "rope-scaling": [
+    "Extension de contexte RoPE",
+    "Change le calcul des positions au-delà de la longueur d’entraînement sur Flash-Next et Qwen3.8-27B. Ne convient pas à Qwen4."
+  ],
+  "rope-scale": [
+    "Facteur d’extension RoPE",
+    "Multiplie la longueur de référence pour les modes linear et yarn de Flash-Next et Qwen3.8-27B."
+  ],
+  "rope-freq-base": [
+    "Fréquence de base RoPE",
+    "Remplace la base des fréquences positionnelles sur Flash-Next et Qwen3.8-27B. Garder 0 sans valeur fournie par le modèle."
+  ],
+  "rope-freq-scale": [
+    "Échelle des fréquences RoPE",
+    "Ajuste les fréquences positionnelles sur Flash-Next et Qwen3.8-27B. Garder 0 sauf indication du modèle."
+  ],
+  "yarn-orig-ctx": [
+    "Contexte initial YaRN",
+    "Longueur de contexte d’entraînement avant extension. Réservé à Flash-Next et Qwen3.8-27B."
+  ],
+  "yarn-ext-factor": [
+    "Extension YaRN",
+    "Ajuste le mélange entre interpolation et extrapolation des positions. Réservé à Flash-Next et Qwen3.8-27B."
+  ],
+  "yarn-attn-factor": [
+    "Attention YaRN",
+    "Ajuste l’amplitude de l’attention lors de l’extension du contexte sur Flash-Next et Qwen3.8-27B."
+  ],
+  "yarn-beta-fast": [
+    "Seuil rapide YaRN",
+    "Règle la transition des fréquences rapides pendant l’extension de contexte sur Flash-Next et Qwen3.8-27B."
+  ],
+  "yarn-beta-slow": [
+    "Seuil lent YaRN",
+    "Règle la transition des fréquences lentes pendant l’extension de contexte sur Flash-Next et Qwen3.8-27B."
+  ],
+  "greedy": [
+    "Choix du meilleur token",
+    "Choisit systématiquement le token le plus probable, sans tirage aléatoire. Utile pour comparer deux réponses."
+  ],
+  "no-capture": [
+    "Désactiver les graphes CUDA",
+    "Exécute directement les couches pour diagnostiquer le moteur. Nécessite aussi la désactivation du groupe d’experts CPU."
+  ],
+  "vision-external": [
+    "Encodage visuel externe",
+    "Reçoit les images déjà encodées par un second processus Basalt Vision. Laisser le serveur gérer cette option en mode dynamique."
+  ],
+  "release-vram-commit": [
+    "Libérer la mémoire de secours",
+    "Sous Windows avec Flash-Next, libère certaines réservations système liées au GPU entre les requêtes. Sans effet attendu sur Qwen4."
+  ],
+  "prompt-cache": [
+    "Points de reprise par session",
+    "Nombre de points conservés par conversation. Avec 0, le moteur relit chaque requête depuis le début."
+  ],
+  "conversation-cache-mib": [
+    "Cache des conversations en RAM · Mio",
+    "Limite la mémoire utilisée pour conserver les sessions en attente. L’augmenter peut accélérer leur reprise mais réduit la RAM disponible pour les experts."
+  ],
+  "conversation-cache-page-lock": [
+    "Verrouillage du cache en RAM",
+    "Le mode on empêche Windows de déplacer les sessions en attente vers le fichier d’échange. Le mode off laisse le système gérer ces pages."
+  ],
+  "conversation-cache-prefault-mib": [
+    "Préparation du cache · Mio",
+    "Prépare en arrière-plan des buffers pour suspendre les sessions. Ces buffers partagent le budget du cache en RAM."
+  ],
+  "conversation-cache-slots": [
+    "Conversations en réserve",
+    "Limite le nombre de conversations ordinaires mises en attente dans le cache. Le budget mémoire reste prioritaire."
+  ],
+  "conversation-cache-min-free-mib": [
+    "RAM libre au stockage · Mio",
+    "Garde cette quantité de mémoire physique disponible quand une conversation est mise en réserve."
+  ],
+  "ram-reserve-mib": [
+    "RAM réservée au système · Mio",
+    "Laisse cette quantité de RAM à Windows et aux autres applications. La réduire peut augmenter les échanges sur disque."
+  ],
+  "conversation-cache-min-tokens": [
+    "Seuil de mise en cache",
+    "Nombre minimal de tokens avant de conserver une conversation en attente. Un seuil élevé évite de stocker les échanges courts."
+  ],
+  "conversation-idle-seconds": [
+    "Inactivité avant transfert · s",
+    "Après ce délai, une session inactive quitte la VRAM. Elle passe en RAM ou sur disque si possible, sinon son cache est supprimé."
+  ],
+  "conversation-cache-disk-min-tokens": [
+    "Seuil du cache disque",
+    "Nombre minimal de tokens pour conserver une conversation sur disque. Ce seuil ne change pas le cache en RAM."
+  ],
+  "conversation-cache-disk-queue-mib": [
+    "File d’écriture disque · Mio",
+    "Limite la RAM des sauvegardes de sessions en attente ou en cours d’écriture. Les écritures directes échappent à ce plafond."
+  ],
+  "conversation-cache-eviction": [
+    "Priorité de retrait du cache",
+    "Quand la RAM manque, lru retire la session utilisée le moins récemment. Le mode value retire celle dont la reprise économise le moins de lecture par Mio."
+  ],
+  "conversation-cache-park-mode": [
+    "Écriture des sessions sur disque",
+    "Le mode auto choisit entre le transfert direct depuis la session et une copie en mémoire. Le transfert direct limite la RAM temporaire."
+  ],
+  "conversation-cache-dir": [
+    "Dossier des conversations",
+    "Emplacement du cache disque des sessions. Choisir un dossier local privé avec assez de place sur un SSD rapide."
+  ],
+  "vram-elastic": [
+    "VRAM ajustable",
+    "Sur Flash-Next uniquement, permet au serveur de rendre des segments de mémoire vidéo entre deux requêtes."
+  ],
+  "vram-segment-mib": [
+    "Taille des segments VRAM · Mio",
+    "Sur Flash-Next uniquement, règle la quantité de VRAM libérée à chaque étape quand la mémoire ajustable est active."
+  ],
+  "loop": [
+    "Adaptateur de boucle Qwen4",
+    "Dossier ou fichier safetensors d’un adaptateur de boucle compatible Qwen4. Nécessite les poids correspondants."
+  ],
+  "loop-depth": [
+    "Passages de la boucle",
+    "Nombre de passages dans le cœur du modèle, dans la limite prévue par l’adaptateur. Plus de passages demandent plus de calcul."
+  ],
+  "loopcd-omega": [
+    "Intensité LoopCD",
+    "Poids du guidage qui compare deux passages de la boucle. 0 le désactive. Ce réglage peut modifier les réponses."
+  ],
+  "loopcd-ref": [
+    "Référence LoopCD",
+    "Compare le résultat au premier passage avec first ou à l’avant-dernier avec penult."
+  ],
+  "loopcd-outlier-thresh": [
+    "Seuil des écarts LoopCD",
+    "Règle le seuil de détection des valeurs atypiques dans LoopCD. 0 désactive ce seuil."
+  ],
+  "prompt-cache-every": [
+    "Intervalle de reprise",
+    "Conserve jusqu’à quatre points de reprise espacés de ce nombre de tokens. Sur Qwen4, tous les experts doivent tenir dans le cache GPU."
+  ],
+  "turn-token": [
+    "Token de début de tour",
+    "Identifiant qui marque le début d’un tour. Le moteur utilise sa dernière apparition comme point de reprise."
+  ],
+  "tail-role-token": [
+    "Token de rôle final",
+    "Garde le point de reprise juste avant un dernier tour court qui commence par ce token de rôle."
+  ],
+  "short-read": [
+    "Lecture courte",
+    "Sur Flash-Next uniquement, traite les nouveaux passages ne dépassant pas ce nombre de tokens via les fenêtres de génération."
+  ],
+  "suffix-draft": [
+    "Réutilisation des répétitions",
+    "Propose la suite d’un passage déjà rencontré après ce nombre de tokens identiques. L’index consomme de la RAM en fonction du contexte."
+  ],
+  "dmtp-weights": [
+    "Précision des poids DMTP",
+    "Sélectionne les projections NVFP4 ou BF16 du prédicteur DMTP. Sans effet pour le prédicteur MTP seul."
+  ],
+  "draft-vocab": [
+    "Vocabulaire du prédicteur",
+    "Restreint les tokens évalués par un prédicteur compatible. Une liste inadaptée peut réduire le taux d’acceptation."
+  ],
+  "relaxed-drafting": [
+    "Acceptation assouplie",
+    "Sur Flash-Next, accepte certaines propositions au-dessus d’un seuil de probabilité. Peut modifier le texte produit."
+  ],
+  "route-tail-skip": [
+    "Ignorer des experts distants",
+    "Écarte certains experts mal classés qui ne sont sur aucun GPU pour limiter les transferts. Peut altérer la réponse."
+  ],
+  "route-prior": [
+    "Priorité aux experts locaux",
+    "Favorise les experts déjà en mémoire GPU lors du routage. Peut accélérer le calcul mais également modifier la réponse."
+  ],
+  "script-filter": [
+    "Filtre des écritures",
+    "Le mode auto limite l’apparition d’alphabets inattendus. Les interdictions strictes peuvent perturber les traductions et les textes multilingues."
+  ],
+  "mtp-max-t": [
+    "Taille maximale des fenêtres MTP",
+    "Sur Flash-Next uniquement, limite la largeur des fenêtres internes du prédicteur MTP."
+  ],
+  "lptune": [
+    "Activer LPTune",
+    "Applique une modification récurrente à chaque réponse sur un GPU avec les poids LPTune compatibles. Peut modifier le texte."
+  ],
+  "lptune-file": [
+    "Fichier LPTune",
+    "Fichier de tenseurs Efficient correspondant au modèle employé. Utilisé uniquement quand LPTune est activé."
+  ],
+  "lptune-strength": [
+    "Intensité LPTune",
+    "Poids de la modification LPTune. Utiliser une valeur positive ou 0 pour ne pas appliquer la modification."
+  ],
+  "prefill": [
+    "Blocs de lecture",
+    "Taille des blocs de tokens lus avant la génération. Le mode auto choisit la taille selon la mémoire disponible et le contexte."
+  ],
+  "no-pool": [
+    "Désactiver les experts CPU",
+    "Réserve au GPU le calcul normalement partagé avec les cœurs du processeur. Les performances peuvent baisser sur un modèle volumineux."
+  ],
+  "reproducible": [
+    "Exécution reproductible",
+    "Remplace les décisions fondées sur les temps mesurés par des coûts fixes. Utile pour les comparaisons à requêtes identiques, une à la fois."
+  ],
+  "expert-cache": [
+    "Experts conservés en VRAM",
+    "Le mode auto utilise la place restante après les poids et la réserve. Un nombre fixe trop élevé empêche le chargement."
+  ],
+  "peer-exclusive": [
+    "Experts secondaires exclusifs",
+    "Avec plusieurs cartes et les experts résidents, évite de dupliquer en RAM les experts déjà stockés sur la carte secondaire."
+  ],
+  "no-prompt-split": [
+    "Lecture sur la carte principale",
+    "En mode peer sur Qwen4, confie toute la lecture du texte à la carte principale. Les cartes secondaires calculent encore leurs experts."
+  ],
+  "peer-reserve-mib": [
+    "Réserve des autres GPU · Mio",
+    "Mémoire vidéo laissée libre sur chaque carte secondaire, dans l’ordre des GPU. Augmenter si les buffers ne tiennent pas."
+  ],
+  "adapt-every": [
+    "Intervalle d’adaptation",
+    "Nombre de fenêtres entre deux réévaluations des experts à conserver sur le GPU."
+  ],
+  "adapt-decay": [
+    "Poids de l’historique",
+    "Facteur appliqué aux compteurs d’utilisation à chaque réévaluation. Plus il est faible, plus les accès récents dominent."
+  ],
+  "prefill-cpu-share": [
+    "Part de lecture sur CPU",
+    "Fraction entre 0 et 1 du calcul des experts transférés que le processeur effectue pendant la lecture du texte."
+  ],
+  "adapt-swaps": [
+    "Échanges sur le GPU principal",
+    "Nombre maximal d’experts transférés vers la carte principale à chaque réévaluation."
+  ],
+  "peer-adapt-swaps": [
+    "Échanges sur les autres GPU",
+    "Nombre maximal d’experts transférés vers la carte secondaire à chaque réévaluation en mode multi-GPU."
+  ],
+  "pool-workers": [
+    "Tâches CPU des experts",
+    "Nombre de tâches de calcul des experts sur le processeur. Un réglage trop élevé peut gêner les autres applications."
+  ],
+  "pool-affinity": [
+    "Cœurs du processeur",
+    "Le mode auto choisit les cœurs disponibles. Sur un processeur hybride, p-cores limite le calcul aux cœurs performants."
+  ],
+  "mmap-experts": [
+    "Experts mappés en mémoire",
+    "Accède aux experts par un fichier mappé au lieu d’en conserver une copie en RAM. Si la RAM manque, les lectures disque peuvent ralentir la génération."
+  ],
+  "resident-cpu-experts": [
+    "Experts CPU en RAM ordinaire",
+    "Avec les experts mappés en mémoire, conserve les experts résidents dans de la RAM que le système peut déplacer."
+  ]
+}

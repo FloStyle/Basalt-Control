@@ -1,0 +1,554 @@
+{
+  "pool-spread": [
+    "Spread requests",
+    "Distribute requests without session IDs across available instances. Break ties in favor of instances that already processed the prompt prefix."
+  ],
+  "no-ui": [
+    "Disable web UI",
+    "Disable the web console and monitoring routes. Some launcher statistics may become unavailable."
+  ],
+  "more-samplers": [
+    "Advanced samplers",
+    "Enable TFS, Typical, Top A, XTC, smoothing and dynamic temperature. Set Top K to 1–64."
+  ],
+  "gbnf-grammar": [
+    "Client grammars",
+    "Allow clients to supply a GBNF grammar or JSON schema. Tool formatting has a separate setting."
+  ],
+  "session-headers": [
+    "Session headers",
+    "List HTTP headers in priority order for matching requests to conversations."
+  ],
+  "max-payload-mib": [
+    "Request size limit",
+    "Reject requests whose body exceeds this limit with HTTP 413."
+  ],
+  "request-lines": [
+    "Request summaries",
+    "Print one summary line per request in the server log."
+  ],
+  "log-colors": [
+    "Log colors",
+    "Use auto to match the terminal or off to keep color codes out of text files."
+  ],
+  "lazy": [
+    "Load on demand",
+    "Defer loading model weights until the first request, which will take longer."
+  ],
+  "model-cache-mib": [
+    "Model cache",
+    "On Linux, keep recently unloaded models in RAM to speed up switching."
+  ],
+  "max-loaded-models": [
+    "Loaded model limit",
+    "Limit how many models can stay loaded at once. Each model needs its own GPU resources on separate cards."
+  ],
+  "max-queue": [
+    "Queue length",
+    "Limit the number of waiting requests. A full queue returns HTTP 429."
+  ],
+  "queue-timeout": [
+    "Queue timeout",
+    "Return HTTP 503 if a request waits longer than this before processing starts."
+  ],
+  "tfs": [
+    "Tail-free sampling",
+    "Trim the tail of the probability distribution. Set to 0 or 1 to disable. Requires advanced samplers."
+  ],
+  "typical": [
+    "Typical sampling",
+    "Favor tokens with typical probabilities for the context. Set to 0 or 1 to disable this advanced sampler."
+  ],
+  "top-a": [
+    "Top A",
+    "Discard tokens below this factor times the square of the highest probability. Set to 0 to disable this advanced sampler."
+  ],
+  "xtc-threshold": [
+    "XTC threshold",
+    "Set a threshold from 0 to 0.5. XTC may exclude tokens above it to increase variety."
+  ],
+  "xtc-probability": [
+    "XTC probability",
+    "Set the chance of excluding likely candidates from 0 to 1. Set to 0 to disable this advanced sampler."
+  ],
+  "dynatemp-min": [
+    "Minimum temperature",
+    "Use this temperature when the model is confident. Match the maximum to disable dynamic temperature."
+  ],
+  "dynatemp-max": [
+    "Maximum temperature",
+    "Cap the temperature when several tokens are equally likely. Requires advanced samplers."
+  ],
+  "dynatemp-exponent": [
+    "Temperature exponent",
+    "Control how temperature rises with uncertainty. Values above 1 delay the rise."
+  ],
+  "smoothing-factor": [
+    "Smoothing strength",
+    "Adjust the gaps between token scores before sampling. Set to 0 to disable advanced smoothing."
+  ],
+  "smoothing-curve": [
+    "Smoothing curve",
+    "Shape the smoothing applied to token scores. Has no effect when smoothing strength is zero."
+  ],
+  "thinking-temperature": [
+    "Thinking temperature",
+    "Control variety during reasoning. The regular temperature applies to the final answer."
+  ],
+  "force-call-on-reopen": [
+    "Force tool call",
+    "Require a tool call if the model starts reasoning again without answering or calling an available tool."
+  ],
+  "health-loading": [
+    "Loading status code",
+    "Choose 503 for clients that treat any HTTP 200 as ready. With 200, clients must check the loaded field."
+  ],
+  "cost-in": [
+    "Input cost",
+    "Estimated price in USD per million input tokens for the displayed cost."
+  ],
+  "cost-out": [
+    "Output cost",
+    "Estimated price in USD per million generated tokens for the displayed cost."
+  ],
+  "cost-cache-write": [
+    "Cache write cost",
+    "Estimated USD per million new cached tokens. Only affects the cost estimate."
+  ],
+  "cost-cache-hit": [
+    "Cache hit cost",
+    "Estimated USD per million reused tokens. Only affects the cost estimate."
+  ],
+  "chat-template-file": [
+    "Chat template file",
+    "Override the chat format. Qwen4 uses its own encoder and rejects this option."
+  ],
+  "min-free-vram-wait": [
+    "VRAM wait limit",
+    "Return HTTP 503 if free VRAM stays below the threshold for this long. Set to 0 to wait indefinitely."
+  ],
+  "max-running": [
+    "Concurrent requests",
+    "Higher values reserve more memory at startup. Start with 1 for long contexts on a single GPU."
+  ],
+  "kv-pool": [
+    "KV pool",
+    "Use true to grow with conversations, a token count to set a minimum or full to reserve all contexts at startup."
+  ],
+  "vision-cache-mib": [
+    "Vision cache",
+    "Keep encoded images and videos in memory for reuse. Set to 0 to release entries after use."
+  ],
+  "media-cache": [
+    "Reuse media",
+    "In dynamic vision mode, reuse available image representations to avoid encoding the same image again."
+  ],
+  "gpu": [
+    "GPU selection",
+    "List NVIDIA GPU numbers with the primary card first. Use all to select every visible GPU."
+  ],
+  "gpu-mode": [
+    "GPU mode",
+    "Choose how GPUs share work. Leave blank for a single GPU."
+  ],
+  "gpu-share": [
+    "GPU weights",
+    "Enter one positive weight per selected GPU in order. Higher weights assign more work."
+  ],
+  "fit-max-tokens": [
+    "Fit response",
+    "Shorten the response to fit the remaining context when the requested length would cause rejection."
+  ],
+  "grammar": [
+    "Enforce schemas",
+    "Constrain tool calls and JSON output to the requested schema during generation."
+  ],
+  "idle-unload": [
+    "Unload after idle",
+    "Free model memory after this much idle time. The next request waits for the model to reload."
+  ],
+  "idle-sleep": [
+    "Sleep after idle",
+    "On Linux, free VRAM after this much idle time and retain weights in RAM for faster wake-up."
+  ],
+  "temperature": [
+    "Temperature",
+    "Lower values make output more predictable. At 0, the model picks the most likely token."
+  ],
+  "top-p": [
+    "Top P",
+    "Keep the most likely tokens until their combined probability reaches this value. Set to 1 to disable."
+  ],
+  "top-k": [
+    "Top K",
+    "Keep the K most likely tokens. Set to 0 or −1 to disable. Advanced samplers require 1–64."
+  ],
+  "min-p": [
+    "Min P",
+    "Discard tokens with low probability relative to the most likely token. Set to 0 to disable."
+  ],
+  "presence-penalty": [
+    "Presence penalty",
+    "Positive values discourage tokens already used in the recent window. Zero is neutral."
+  ],
+  "frequency-penalty": [
+    "Frequency penalty",
+    "Positive values penalize tokens more each time they appear in the recent window. Zero is neutral."
+  ],
+  "repetition-penalty": [
+    "Repetition penalty",
+    "Values above 1 discourage recent tokens. Excessive penalties can hurt coherence. A value of 1 is neutral."
+  ],
+  "penalty-last-n": [
+    "Penalty window",
+    "Number of recent tokens used to calculate repetition penalties. Defaults to 64."
+  ],
+  "seed": [
+    "Random seed",
+    "Fix the starting point for sampling to aid comparisons. Results can still vary with context and engine behavior."
+  ],
+  "min-free-vram-mib": [
+    "Minimum free VRAM",
+    "Wait for this much free GPU memory before loading the model."
+  ],
+  "reasoning-effort": [
+    "Reasoning effort",
+    "Default effort when the client specifies neither a budget nor a thinking mode. Options vary by model."
+  ],
+  "terse": [
+    "Brief answers",
+    "Ask Qwen4 for shorter answers. Explicit client instructions take priority."
+  ],
+  "reasoning-budget-tokens": [
+    "Reasoning budget",
+    "Default token budget for reasoning when the client omits it. Larger budgets can delay the answer."
+  ],
+  "reasoning-wrap-up": [
+    "End reasoning",
+    "At the budget limit, bare ends reasoning immediately. The model option adds the model’s closing text if it fits."
+  ],
+  "thinking-loop-tokens": [
+    "Repeated token limit",
+    "End reasoning after this many consecutive repetitions of one token. Set to 0 to disable."
+  ],
+  "thinking-max-codeblocks": [
+    "Code block limit",
+    "End reasoning after this many complete code blocks. Set to 0 to disable."
+  ],
+  "video-max-tokens": [
+    "Video token limit",
+    "Cap visual tokens for an entire video. Decoding requires vision support and a compatible FFmpeg build."
+  ],
+  "answer-room": [
+    "Answer reserve",
+    "Reserve output tokens to finish reasoning and answer. Use auto to let Basalt decide or 0 to reserve none."
+  ],
+  "expert-profile": [
+    "Expert profile",
+    "Select a file that specifies which experts to place in VRAM when loading the model."
+  ],
+  "ple-io": [
+    "PLE access",
+    "Use direct to read rows from SSD or ram to pin the full table in memory. Keep direct for UD BF16."
+  ],
+  "ple-row-cache": [
+    "PLE row cache",
+    "Keep this many SSD rows in RAM for reuse. Larger caches consume more RAM. Set to 0 to disable."
+  ],
+  "ple-inflight": [
+    "Pending PLE reads",
+    "Limit concurrent N-gram table reads in direct mode. Too many can saturate the drive."
+  ],
+  "kv-resident": [
+    "Resident KV slots",
+    "On Qwen4, keep this many positions in VRAM and move the rest to pinned RAM. This saves VRAM at the cost of extra transfers."
+  ],
+  "kv-disk": [
+    "KV on disk",
+    "Write KV blocks to disk. Requires INT8 or FP16, one conversation and at least 20,480 resident slots. Incompatible with NVFP4."
+  ],
+  "mtp-window": [
+    "MTP window",
+    "Number of recent positions the predictor reads. Set to 0 for the full context, which may slow long sessions."
+  ],
+  "stop-eos": [
+    "Stop at EOS",
+    "Stop generating when the model emits an end-of-turn token."
+  ],
+  "eos-ids": [
+    "EOS token IDs",
+    "Specify tokens that end a turn. Keep the model defaults to avoid stopping early."
+  ],
+  "prompt-cache-root": [
+    "System checkpoint",
+    "Once the system message reaches this token count, save a checkpoint at its end to reuse the instructions."
+  ],
+  "stall-seconds": [
+    "Stall timeout",
+    "Restart the engine if a request makes no progress for this long. Short timeouts may interrupt long reads."
+  ],
+  "max-new": [
+    "Output token limit",
+    "Maximum number of new tokens to generate. Remaining context space also limits the answer."
+  ],
+  "rope-scaling": [
+    "RoPE scaling",
+    "Adjust positions beyond the training context on Flash-Next and Qwen3.8-27B. Unsuitable for Qwen4."
+  ],
+  "rope-scale": [
+    "RoPE multiplier",
+    "Multiply the reference length for linear and yarn modes on Flash-Next and Qwen3.8-27B."
+  ],
+  "rope-freq-base": [
+    "RoPE frequency base",
+    "Override the positional frequency base on Flash-Next and Qwen3.8-27B. Keep 0 unless the model specifies a value."
+  ],
+  "rope-freq-scale": [
+    "RoPE frequency scale",
+    "Adjust positional frequencies on Flash-Next and Qwen3.8-27B. Keep 0 unless the model specifies a value."
+  ],
+  "yarn-orig-ctx": [
+    "YaRN original context",
+    "Training context length before extension. Only for Flash-Next and Qwen3.8-27B."
+  ],
+  "yarn-ext-factor": [
+    "YaRN extrapolation",
+    "Balance position interpolation and extrapolation on Flash-Next and Qwen3.8-27B."
+  ],
+  "yarn-attn-factor": [
+    "YaRN attention",
+    "Adjust attention amplitude when extending context on Flash-Next and Qwen3.8-27B."
+  ],
+  "yarn-beta-fast": [
+    "YaRN fast beta",
+    "Adjust the high-frequency transition when extending context on Flash-Next and Qwen3.8-27B."
+  ],
+  "yarn-beta-slow": [
+    "YaRN slow beta",
+    "Adjust the low-frequency transition when extending context on Flash-Next and Qwen3.8-27B."
+  ],
+  "greedy": [
+    "Greedy decoding",
+    "Always choose the most likely token. Useful for comparing answers without random sampling."
+  ],
+  "no-capture": [
+    "Disable capture",
+    "Run layers directly for engine diagnostics. Also disable the CPU expert pool."
+  ],
+  "vision-external": [
+    "External vision",
+    "Receive images encoded by a separate Basalt Vision process. Let the server manage this in dynamic mode."
+  ],
+  "release-vram-commit": [
+    "Release GPU commit",
+    "On Windows with Flash-Next, release some GPU-related system memory reservations between requests. No expected effect on Qwen4."
+  ],
+  "prompt-cache": [
+    "Prompt checkpoints",
+    "Number of checkpoints per conversation. At 0, the engine rereads each request from the beginning."
+  ],
+  "conversation-cache-mib": [
+    "Session RAM cache",
+    "Limit RAM for parked sessions. Increasing it may speed up resuming sessions but leaves less RAM for experts."
+  ],
+  "conversation-cache-page-lock": [
+    "Lock session pages",
+    "Use on to prevent Windows from paging out parked sessions or off to let Windows manage those pages."
+  ],
+  "conversation-cache-prefault-mib": [
+    "Preallocate buffers",
+    "Prepare buffers in the background for parking sessions. They count toward the RAM cache budget."
+  ],
+  "conversation-cache-slots": [
+    "Session slots",
+    "Limit ordinary sessions in the cache. The memory budget still takes priority."
+  ],
+  "conversation-cache-min-free-mib": [
+    "Minimum free RAM",
+    "Keep this much physical memory available when parking a conversation."
+  ],
+  "ram-reserve-mib": [
+    "RAM reserve",
+    "Leave this much RAM for Windows and other applications. Lower values may increase paging."
+  ],
+  "conversation-cache-min-tokens": [
+    "RAM cache threshold",
+    "Minimum token count for parking a conversation in RAM. Raise it to skip short exchanges."
+  ],
+  "conversation-idle-seconds": [
+    "Session idle timeout",
+    "After this delay, move an idle session from VRAM to RAM or disk. Drop its cache if neither is available."
+  ],
+  "conversation-cache-disk-min-tokens": [
+    "Disk cache threshold",
+    "Minimum token count for caching a conversation on disk. Does not affect the RAM cache."
+  ],
+  "conversation-cache-disk-queue-mib": [
+    "Disk write queue",
+    "Cap RAM for queued and active session saves. Direct writes are exempt."
+  ],
+  "conversation-cache-eviction": [
+    "Eviction policy",
+    "When RAM runs low, lru evicts the least recently used session. The value policy evicts the one saving the least rereading per MiB."
+  ],
+  "conversation-cache-park-mode": [
+    "Session transfer",
+    "Use auto to choose between direct transfer and an in-memory copy. Direct transfer uses less temporary RAM."
+  ],
+  "conversation-cache-dir": [
+    "Session cache folder",
+    "Choose a private local folder with enough space on a fast SSD for cached sessions."
+  ],
+  "vram-elastic": [
+    "Elastic VRAM",
+    "Allow Flash-Next to release GPU memory segments between requests."
+  ],
+  "vram-segment-mib": [
+    "VRAM segment size",
+    "Set how much VRAM Flash-Next releases per step when elastic VRAM is enabled."
+  ],
+  "loop": [
+    "Loop adapter",
+    "Select a Qwen4 loop adapter folder or safetensors file. Requires matching weights."
+  ],
+  "loop-depth": [
+    "Loop depth",
+    "Number of passes through the model core within the adapter limit. More passes require more computation."
+  ],
+  "loopcd-omega": [
+    "LoopCD strength",
+    "Weight the guidance from comparing two loop passes. This may change answers. Set to 0 to disable."
+  ],
+  "loopcd-ref": [
+    "LoopCD reference",
+    "Compare against the first pass with first or the second-to-last pass with penult."
+  ],
+  "loopcd-outlier-thresh": [
+    "LoopCD outliers",
+    "Set the LoopCD outlier detection threshold. Set to 0 to disable the threshold."
+  ],
+  "prompt-cache-every": [
+    "Checkpoint interval",
+    "Save up to four checkpoints this many tokens apart. On Qwen4, all experts must fit in the GPU cache."
+  ],
+  "turn-token": [
+    "Turn token ID",
+    "Identify the start of a turn. The engine uses the last occurrence as a checkpoint."
+  ],
+  "tail-role-token": [
+    "Final role token",
+    "Keep a checkpoint just before a short final turn that starts with this role token."
+  ],
+  "short-read": [
+    "Short prompt limit",
+    "On Flash-Next, process new passages up to this token count through generation windows."
+  ],
+  "suffix-draft": [
+    "Suffix match length",
+    "Draft a previously seen continuation after this many matching tokens. Index RAM usage grows with context length."
+  ],
+  "dmtp-weights": [
+    "DMTP weights",
+    "Select NVFP4 or BF16 projections for DMTP. Has no effect with MTP alone."
+  ],
+  "draft-vocab": [
+    "Draft vocabulary",
+    "Restrict tokens evaluated by a compatible predictor. A poor list can lower the acceptance rate."
+  ],
+  "relaxed-drafting": [
+    "Relaxed drafting",
+    "Allow Flash-Next to accept some drafts above a probability threshold. This may change the output."
+  ],
+  "route-tail-skip": [
+    "Skip low-ranked experts",
+    "Skip some low-ranked experts absent from all GPUs to reduce transfers. This may change answers."
+  ],
+  "route-prior": [
+    "Routing preference",
+    "Favor experts already in GPU memory. This can speed up computation and change answers."
+  ],
+  "script-filter": [
+    "Script filter",
+    "Use auto to limit unexpected writing systems. Strict bans can disrupt translations and multilingual text."
+  ],
+  "mtp-max-t": [
+    "MTP window limit",
+    "Limit the width of internal MTP prediction windows on Flash-Next only."
+  ],
+  "lptune": [
+    "Enable LPTune",
+    "Apply a recurring adjustment to each answer on one GPU with compatible LPTune weights. This may change the output."
+  ],
+  "lptune-file": [
+    "LPTune file",
+    "Select the Efficient tensor file matching the model. Used only when LPTune is enabled."
+  ],
+  "lptune-strength": [
+    "LPTune strength",
+    "Use a positive weight for the LPTune adjustment or 0 to disable its effect."
+  ],
+  "prefill": [
+    "Prefill block size",
+    "Number of prompt tokens processed per block. Use auto to choose based on available memory and context."
+  ],
+  "no-pool": [
+    "Disable CPU pool",
+    "Move work shared with CPU cores to the GPU. This may slow down large models."
+  ],
+  "reproducible": [
+    "Reproducible routing",
+    "Use fixed costs for scheduling decisions based on runtime measurements. Useful for comparing identical requests one at a time."
+  ],
+  "expert-cache": [
+    "Expert cache",
+    "Use auto to fill space left after weights and reserves. An excessive fixed count can prevent loading."
+  ],
+  "peer-exclusive": [
+    "Exclusive peer experts",
+    "With multiple GPUs and resident experts, avoid duplicating experts from the secondary GPU in RAM."
+  ],
+  "no-prompt-split": [
+    "Disable prompt splitting",
+    "In Qwen4 peer mode, process the entire prompt on the primary GPU. Secondary GPUs still run their experts."
+  ],
+  "peer-reserve-mib": [
+    "Peer VRAM reserve",
+    "Leave this much VRAM free per secondary GPU in selection order. Increase if buffers do not fit."
+  ],
+  "adapt-every": [
+    "Adaptation interval",
+    "Number of windows between reviews of which experts to keep on the GPU."
+  ],
+  "adapt-decay": [
+    "Usage decay",
+    "Multiply usage counts by this factor at each review. Smaller values give recent accesses more weight."
+  ],
+  "prefill-cpu-share": [
+    "CPU prefill share",
+    "Fraction from 0 to 1 of offloaded expert work handled by the CPU during prompt processing."
+  ],
+  "adapt-swaps": [
+    "Primary GPU swaps",
+    "Maximum number of experts moved to the primary GPU per review."
+  ],
+  "peer-adapt-swaps": [
+    "Peer GPU swaps",
+    "Maximum number of experts moved to the secondary GPU per review in multi-GPU mode."
+  ],
+  "pool-workers": [
+    "CPU workers",
+    "Number of CPU workers for expert computation. Too many can slow other applications."
+  ],
+  "pool-affinity": [
+    "CPU affinity",
+    "Use auto to choose available cores or p-cores to limit work to performance cores on hybrid CPUs."
+  ],
+  "mmap-experts": [
+    "Memory-map experts",
+    "Access experts through a mapped file to avoid a separate RAM copy. Disk reads may slow generation when RAM runs low."
+  ],
+  "resident-cpu-experts": [
+    "Resident CPU experts",
+    "With memory-mapped experts, keep resident experts in pageable RAM."
+  ]
+}

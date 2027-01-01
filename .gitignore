@@ -1,0 +1,23 @@
+# Public source files only
+*
+!/src/
+!/.gitignore
+!/README.md
+!/Cargo.toml
+!/Cargo.lock
+!/app.ico
+!/LICENSE
+!/build.rs
+!/src/advanced.rs
+!/src/app.rs
+!/src/export_config.rs
+!/src/main.rs
+!/src/metrics.rs
+!/src/process.rs
+!/src/settings.rs
+!/src/aide.json
+!/src/catalog.json
+!/src/english.json
+!/src/messages-en.json
+!/src/ui.html
+!/src/i18n.js
