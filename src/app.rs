@@ -68,9 +68,8 @@ pub fn api(s: &Value, path: &str, body: Option<Value>) -> Result<Value, String> 
             }
             None => http.get(url).timeout(Duration::from_millis(2200)),
         };
-        let key = string(s, "apiKeyFile");
-        if !key.is_empty() {
-            req = req.bearer_auth(fs::read_to_string(key)?.trim())
+        if let Some(key) = network::api_key(s)? {
+            req = req.bearer_auth(key)
         }
         let response = req.send()?;
         ensure!(
@@ -127,6 +126,52 @@ fn start(s: &Value) -> Result<Value> {
     }
     Ok(json!({"pid":child.id()}))
 }
+fn placement_enabled(cfg: &Value, entry: &Value) -> bool {
+    cfg["engine"]["expert-profile-save"].is_string() || entry["expert-profile-save"].is_string()
+}
+
+fn control_status(s: &mut Value, runtime: &Value) {
+    let disabled = runtime["extra"]["server"]["no-ui"] == true;
+    s["webDisabled"] = json!(disabled);
+    s["placementAtRisk"] = json!(
+        disabled && {
+            let cfg = config(s);
+            cfg["models"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|entry| placement_enabled(&cfg, entry))
+        }
+    );
+    s["traceEnabled"] = json!(
+        !disabled
+            && (runtime["extra"]["engine"]["trace-ring"].is_number()
+                || runtime["extra"]["engine"]["trace-ring"] == true
+                || runtime["extra"]["server"]["debug"] == true)
+    );
+}
+
+// For packs without an alias the server discovers the ID from model metadata.
+// The file name can be changed independently and is not an authoritative ID.
+fn known_model(cfg: &Value, name: &str, fetch: impl FnOnce() -> Result<Value>) -> Result<bool> {
+    if name.trim().is_empty() {
+        return Ok(false);
+    }
+    let mut implicit = false;
+    for row in cfg["models"].as_array().into_iter().flatten() {
+        if row["alias"] == name {
+            return Ok(true);
+        }
+        implicit |= row["model"].is_string() && string(row, "alias").is_empty();
+    }
+    Ok(implicit
+        && fetch()?["data"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|entry| entry["id"] == name))
+}
+
 fn status(mut s: Value) -> Result<Value> {
     let procs = process::find(root(&s), false)?;
     let summary = metrics::metrics(&s, !procs.is_empty());
@@ -135,12 +180,7 @@ fn status(mut s: Value) -> Result<Value> {
     } else {
         s.clone()
     };
-    s["webDisabled"] = json!(runtime["extra"]["server"]["no-ui"] == true);
-    s["traceEnabled"] = json!(
-        runtime["extra"]["engine"]["trace-ring"].is_number()
-            || runtime["extra"]["engine"]["trace-ring"] == true
-            || runtime["extra"]["server"]["debug"] == true
-    );
+    control_status(&mut s, &runtime);
     s["apiEndpoint"] = json!(
         network::endpoint(&runtime, false)
             .ok()
@@ -221,16 +261,14 @@ pub fn handle(a: &str, b: &Value, owner: isize) -> Result<Value> {
         "start" => start(&s),
         "stop" => {
             let cfg = config(&s);
-            if !process::find(root(&s), false)?.is_empty() {
+            if cfg["server"]["no-ui"] != true && !process::find(root(&s), false)?.is_empty() {
                 for row in cfg["models"]
                     .as_array()
                     .into_iter()
                     .flatten()
                     .filter(|x| x.get("model").is_some())
                 {
-                    if cfg["engine"]["expert-profile-save"].is_string()
-                        || row["expert-profile-save"].is_string()
-                    {
+                    if placement_enabled(&cfg, row) {
                         // Allow an idle engine to persist its learned placement before termination.
                         let body = row
                             .get("alias")
@@ -249,20 +287,16 @@ pub fn handle(a: &str, b: &Value, owner: isize) -> Result<Value> {
         }
         "trace" => {
             ensure!(
+                config(&s)["server"]["no-ui"] != true,
+                "Interface web désactivée."
+            );
+            ensure!(
                 !process::find(root(&s), false)?.is_empty(),
                 "Serveur inactif."
             );
             api(&s, "/v1/trace", Some(json!({}))).map_err(|e| anyhow::anyhow!("{e}"))
         }
         "open" => {
-            ensure!(
-                (if upstream::active(&s) {
-                    upstream::effective(&s)?["extra"]["server"]["no-ui"] != true
-                } else {
-                    s["extra"]["server"]["no-ui"] != true
-                }),
-                "Interface web désactivée."
-            );
             let explorer = PathBuf::from(env::var_os("SystemRoot").context("Windows introuvable")?)
                 .join("explorer.exe");
             Command::new(explorer)
@@ -273,19 +307,15 @@ pub fn handle(a: &str, b: &Value, owner: isize) -> Result<Value> {
         "load" => {
             let model = string(b, "model");
             ensure!(
-                config(&s)["models"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|m| m["alias"]
-                        .as_str()
-                        .or_else(|| Path::new(string(m, "model")).file_stem()?.to_str())
-                        == Some(model)),
-                "Modèle inconnu."
-            );
-            ensure!(
                 !process::find(root(&s), false)?.is_empty(),
                 "Serveur inactif."
+            );
+            let cfg = config(&s);
+            ensure!(cfg["server"]["no-ui"] != true, "Interface web désactivée.");
+            ensure!(
+                known_model(&cfg, model, || api(&s, "/v1/models", None)
+                    .map_err(|e| anyhow::anyhow!("Chargement refusé. {e}")))?,
+                "Modèle inconnu."
             );
             api(&s, "/v1/load", Some(json!({"model":model})))
                 .map_err(|e| anyhow::anyhow!("Chargement refusé. {e}"))
@@ -297,6 +327,41 @@ pub fn handle(a: &str, b: &Value, owner: isize) -> Result<Value> {
 #[cfg(test)]
 mod independent {
     use super::*;
+    #[test]
+    fn model_id_comes_from_alias_or_running_server() {
+        let cfg =
+            json!({"models":[{"model":"renamed.basalt"},{"model":"file.basalt","alias":"alias"}]});
+        let listed = || Ok(json!({"data":[{"id":"internal-id"}]}));
+        assert!(known_model(&cfg, "alias", || panic!("alias needs no request")).unwrap());
+        assert!(known_model(&cfg, "internal-id", listed).unwrap());
+        assert!(!known_model(&cfg, "renamed", listed).unwrap());
+        assert!(!known_model(&cfg, "", listed).unwrap());
+        assert!(
+            !known_model(
+                &json!({"models":[{"model":"file.basalt","alias":"alias"}]}),
+                "unknown",
+                || panic!("no implicit model")
+            )
+            .unwrap()
+        );
+    }
+    #[test]
+    fn api_only_hides_trace_and_warns_about_placement() {
+        let mut s = defaults();
+        s["upstreamJson"] = json!(
+            r#"{"models":[{"model":"x.basalt","expert-profile-save":"p.json"}],"server":{"no-ui":true},"engine":{"trace-ring":10}}"#
+        );
+        let runtime = upstream::effective(&s).unwrap();
+        control_status(&mut s, &runtime);
+        assert_eq!(s["webDisabled"], true);
+        assert_eq!(s["placementAtRisk"], true);
+        assert_eq!(s["traceEnabled"], false);
+        let mut normal = defaults();
+        normal["extra"]["server"]["debug"] = json!(true);
+        control_status(&mut s, &normal);
+        assert_eq!(s["traceEnabled"], true);
+        assert_eq!(s["placementAtRisk"], false);
+    }
     #[test]
     fn private_state() {
         let local = PathBuf::from(env::var_os("LOCALAPPDATA").unwrap());

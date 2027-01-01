@@ -333,6 +333,18 @@ pub fn merge(s: &Value) -> Value {
     }
     json!(presets)
 }
+pub fn has_overrides(s: &Value) -> bool {
+    s["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .any(|file| {
+            s["modelOverrides"][file]
+                .as_object()
+                .is_some_and(|o| !o.is_empty())
+        })
+}
 pub fn apply_presets(s: &mut Value) {
     let ps = merge(s);
     s["activePreset"] = ps
@@ -340,7 +352,9 @@ pub fn apply_presets(s: &mut Value) {
         .unwrap()
         .iter()
         .find(|p| {
-            KEYS.iter().all(|k| p[*k] == s[*k])
+            !upstream::active(s)
+                && !has_overrides(s)
+                && KEYS.iter().all(|k| p[*k] == s[*k])
                 && (p["modelFile"].is_null()
                     || (s["models"] == json!([p["modelFile"]]) && s["drafter"] == "mtp"))
         })

@@ -2,6 +2,7 @@
 use crate::{
     advanced,
     desktop::{tile, title},
+    fields::{KV_FORMATS, extended_kv, kv_options},
 };
 use anyhow::{Result, ensure};
 use egui::{ComboBox, DragValue, TextEdit, Ui};
@@ -196,11 +197,11 @@ fn validate_entry(o: &V, child: bool, en: bool) -> Result<()> {
                 "max-context" => v.as_u64().is_some_and(|n| (4096..=1048576).contains(&n)),
                 "vision" => {
                     matches!(string(v), "off" | "cpu" | "dynamic")
-                        || v.as_u64().is_some_and(|n| n < 256)
+                        || v.as_u64().is_some_and(|n| u16::try_from(n).is_ok())
                 }
                 "drafter" => matches!(string(v), "auto" | "mtp" | "dflash2" | "dmtp"),
                 "spec" => v.as_u64().is_some_and(|n| n <= 32),
-                "kv" => matches!(string(v), "nvfp4" | "int8" | "k8v4" | "k8v5" | "fp16"),
+                "kv" => KV_FORMATS.contains(&string(v)),
                 _ => {
                     let scope = if EXPERTS.contains(&key) {
                         "engine"
@@ -374,7 +375,6 @@ fn help(key: &str, en: bool) -> (&str, &str) {
 }
 fn choices(key: &str) -> Vec<V> {
     match key {
-        "kv" => json!(["int8", "k8v5", "k8v4", "nvfp4", "fp16"]),
         "drafter" => json!(["auto", "mtp", "dflash2", "dmtp"]),
         "vision" => json!(["off", "dynamic", "cpu", 0]),
         _ => {
@@ -390,7 +390,11 @@ fn choices(key: &str) -> Vec<V> {
 fn default_setting(key: &str, defaults: &V) -> V {
     match key {
         "max-context" => defaults["maxContext"].clone(),
-        "spec" | "vision" | "kv" | "drafter" => defaults[key].clone(),
+        "vision" => string(&defaults[key])
+            .parse::<u16>()
+            .map(V::from)
+            .unwrap_or_else(|_| defaults[key].clone()),
+        "spec" | "kv" | "drafter" => defaults[key].clone(),
         "temperature" => json!(0.7),
         "top-p" | "repetition-penalty" => json!(1.0),
         "max-running" => json!("1"),
@@ -421,10 +425,18 @@ fn input(ui: &mut Ui, o: &mut V, key: &str, hint: &str, tip: &str) {
         }
     }
 }
-fn setting_ui(ui: &mut Ui, k: &str, v: &mut V, en: bool) {
+fn setting_ui(ui: &mut Ui, k: &str, v: &mut V, file: &str, en: bool) {
     let (label, tip) = help(k, en);
     ui.label(label).on_hover_text(tip);
-    let options = choices(k);
+    let options = if k == "kv" {
+        kv_options(extended_kv(file), v)
+            .iter()
+            .copied()
+            .map(V::from)
+            .collect()
+    } else {
+        choices(k)
+    };
     if !options.is_empty() {
         let caption = |x: &V| {
             if k == "vision" && x.is_number() {
@@ -445,9 +457,12 @@ fn setting_ui(ui: &mut Ui, k: &str, v: &mut V, en: bool) {
             .response
             .on_hover_text(tip);
         if k == "vision" && v.is_number() {
-            let mut n = v.as_u64().unwrap_or_default();
+            let mut n = v
+                .as_u64()
+                .and_then(|n| u16::try_from(n).ok())
+                .unwrap_or_default();
             if ui
-                .add(DragValue::new(&mut n).range(0..=255))
+                .add(DragValue::new(&mut n).speed(0.1))
                 .on_hover_text(tip)
                 .changed()
             {
@@ -496,7 +511,7 @@ fn setting_ui(ui: &mut Ui, k: &str, v: &mut V, en: bool) {
         }
     }
 }
-fn settings_ui(ui: &mut Ui, o: &mut V, defaults: &V, child: bool, en: bool) {
+fn settings_ui(ui: &mut Ui, o: &mut V, file: &str, defaults: &V, child: bool, en: bool) {
     let mut drop = None;
     // IndexMut would insert a null key into the draft on every untouched entry.
     if let Some(fields) = o.get_mut("settings").and_then(V::as_object_mut) {
@@ -510,7 +525,7 @@ fn settings_ui(ui: &mut Ui, o: &mut V, defaults: &V, child: bool, en: bool) {
                     {
                         drop = Some(k.clone())
                     }
-                    setting_ui(ui, k, v, en);
+                    setting_ui(ui, k, v, file, en);
                 });
             });
         }
@@ -623,7 +638,7 @@ fn entry_ui(ui: &mut Ui, o: &mut V, file: &str, defaults: &V, child: bool, en: b
         ui.label("Alias").on_hover_text(tip);
         input(ui,o,"alias",if child{tr(en,"Required","Obligatoire")}else{stem(file)},tip);
     });
-    settings_ui(ui, o, defaults, child, en);
+    settings_ui(ui, o, file, defaults, child, en);
     let mut drop = None;
     if let Some(items) = o.get_mut("adapters").and_then(V::as_array_mut) {
         for (i, f) in items.iter_mut().enumerate() {
@@ -756,6 +771,25 @@ mod tests {
         assert_eq!(rows[2]["adapter"][0]["decode-only"], true);
         assert!(rows[2].get("model").is_none());
     }
+    #[test]
+    fn individual_settings_keep_global_cache_and_gpu_types() {
+        for kv in KV_FORMATS {
+            let mut s = sample();
+            s["kv"] = json!(kv);
+            s["vision"] = json!("1");
+            let cache = default_setting("kv", &s);
+            let vision = default_setting("vision", &s);
+            assert_eq!(vision, 1);
+            assert_eq!(cache, *kv);
+            assert!(kv_options(extended_kv("a.basalt"), &cache).contains(kv));
+            s["modelOverrides"]["a.basalt"]["settings"] = json!({"kv":cache,"vision":vision});
+            validate(&s).unwrap();
+        }
+        for mode in ["dynamic", "cpu", "off"] {
+            assert_eq!(default_setting("vision", &json!({"vision":mode})), mode);
+        }
+    }
+
     #[test]
     fn rejects_unsafe_and_duplicate_settings() {
         for k in [

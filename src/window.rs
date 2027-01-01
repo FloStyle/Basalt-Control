@@ -38,6 +38,12 @@ impl View {
             .with_theme(Some(winit::window::Theme::Dark))
             .with_inner_size(LogicalSize::new(1220., 830.))
             .with_min_inner_size(LogicalSize::new(910., 540.));
+        let attributes = if let Some(display) = active.primary_monitor() {
+            let size = display.size().to_logical::<f64>(display.scale_factor());
+            attributes.with_maximized(size.height < 920. || size.width < 1240.)
+        } else {
+            attributes
+        };
         let window = Arc::new(active.create_window(attributes)?);
         let RawWindowHandle::Win32(win) = window.window_handle()?.as_raw() else {
             anyhow::bail!("Expected a Windows desktop window")
@@ -149,11 +155,16 @@ impl ApplicationHandler<()> for App {
             v.schedule(Instant::now())
         }
     }
-    fn window_event(&mut self, active: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, _active: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(v) = &mut self.view else { return };
         match event {
             WindowEvent::CloseRequested => {
-                active.exit();
+                v.app.request_close();
+                v.hidden = false;
+                if v.window.is_minimized() == Some(true) {
+                    v.window.set_minimized(false);
+                }
+                v.schedule(Instant::now());
                 return;
             }
             WindowEvent::Occluded(hidden) => {
@@ -181,6 +192,10 @@ impl ApplicationHandler<()> for App {
             && let Err(e) = v.paint()
         {
             self.err = Some(e);
+            active.exit();
+            return;
+        }
+        if v.app.exit_ready {
             active.exit();
             return;
         }

@@ -245,7 +245,37 @@ fn profile(d: &mut Value, p: &Value) {
         d["drafter"] = json!("mtp");
     }
 }
+fn vision_label(value: &Value, en: bool) -> String {
+    match value.as_str() {
+        Some("dynamic") => tr(en, "dynamic", "dynamique").into(),
+        Some("cpu") => "CPU".into(),
+        Some("gpu") => "GPU".into(),
+        Some(n) if n.parse::<u16>().is_ok() => format!("GPU {n}"),
+        _ if value.is_u64() => format!("GPU {value}"),
+        _ => tr(en, "off", "désactivée").into(),
+    }
+}
+fn effective_summary(ui: &mut Ui, s: &Value, en: bool) {
+    let cfg = settings::config(s);
+    ui.label(bold(tr(en, "Per-model overrides", "Réglages individuels")).size(12.));
+    for m in rows(&cfg["models"]) {
+        ui.label(small(string(m, "alias")));
+        if m.get("model").is_none() {
+            continue;
+        }
+        ui.label(small(&format!(
+            "{} tokens · {} · {} · Vision {}",
+            digits(&m["max-context"], en),
+            string(m, "kv").to_uppercase(),
+            m["drafter"].as_str().unwrap_or("auto").to_uppercase(),
+            vision_label(&m["vision"], en)
+        )));
+    }
+}
 fn matches_profile(d: &Value, p: &Value) -> bool {
+    if settings::has_overrides(d) || upstream::active(d) {
+        return false;
+    }
     [
         "extra",
         "maxContext",
@@ -269,6 +299,8 @@ fn rows(v: &Value) -> &[Value] {
 }
 #[derive(PartialEq, Clone, Copy)]
 enum Dialog {
+    Close,
+    Restore,
     RawStart,
     Guided,
     Import,
@@ -278,6 +310,8 @@ enum Dialog {
 }
 type Reply = Receiver<Result<Value>>;
 pub struct Launcher {
+    pub exit_ready: bool,
+    close_after_save: bool,
     owner: isize,
     en: bool,
     advanced: bool,
@@ -314,6 +348,8 @@ impl Launcher {
         theme(ctx);
         Self {
             owner,
+            exit_ready: false,
+            close_after_save: false,
             en: english(),
             advanced: false,
             find: false,
@@ -328,6 +364,18 @@ impl Launcher {
             name: String::new(),
             notice: None,
         }
+    }
+    pub fn request_close(&mut self) {
+        if self.stopped() && self.dirty() {
+            self.dialog = Some(Dialog::Close);
+        } else {
+            self.exit_ready = true;
+        }
+    }
+    fn restore(&mut self) {
+        self.draft = config(&self.state);
+        self.fields = Default::default();
+        self.scanning = None;
     }
     fn stopped(&self) -> bool {
         self.state["state"] == "stopped"
@@ -391,6 +439,9 @@ impl Launcher {
                 self.task = None;
                 self.last_poll = Instant::now() - Duration::from_secs(30);
                 let en = self.en;
+                if a == "settings" && std::mem::take(&mut self.close_after_save) && res.is_ok() {
+                    self.exit_ready = true;
+                }
                 match res {
                     Err(e) => self.notify(&localize::error(&format!("{e:#}"), en), true),
                     Ok(data) => {
@@ -1045,21 +1096,28 @@ impl Launcher {
                     tr(en, "GiB", "Gio")
                 )
             };
-            let vision = match string(&self.draft, "vision") {
-                "cpu" => "CPU",
-                "dynamic" => tr(en, "dynamic", "dynamique"),
-                _ => tr(en, "off", "désactivée"),
-            };
+            let vision = vision_label(&self.draft["vision"], en);
             let extra = extra_count(&self.draft);
-            ui.label(small(&format!(
-                "{} tokens · {} · {}\n{} {} · Vision {}",
-                digits(&self.draft["maxContext"], en),
-                string(&self.draft, "kv").to_uppercase(),
-                string(&self.draft, "drafter").to_uppercase(),
-                tr(en, "Experts in RAM", "Experts RAM"),
-                ram,
-                vision
-            )));
+            if settings::has_overrides(&self.draft) {
+                if self.advanced {
+                    effective_summary(ui, &self.draft, en);
+                }
+                ui.label(small(&format!(
+                    "{} {}",
+                    tr(en, "Experts in RAM", "Experts RAM"),
+                    ram
+                )));
+            } else {
+                ui.label(small(&format!(
+                    "{} tokens · {} · {}\n{} {} · Vision {}",
+                    digits(&self.draft["maxContext"], en),
+                    string(&self.draft, "kv").to_uppercase(),
+                    string(&self.draft, "drafter").to_uppercase(),
+                    tr(en, "Experts in RAM", "Experts RAM"),
+                    ram,
+                    vision
+                )));
+            }
             if extra > 0 {
                 ui.label(small(&format!(
                     "{extra} {}",
@@ -1093,6 +1151,7 @@ impl Launcher {
  ("export",tr(en,"Export · Ctrl+E","Exporter · Ctrl+E"),tr(en,"Save a separate configuration file.","Enregistrer la configuration dans un autre fichier."))]{
  if ui.button(label).on_hover_text(hint).clicked(){self.submit(&ctx,act);}
  }
+ if self.dirty(){ui.label(small(tr(en,"Unsaved changes","Modifications en attente")));if ui.button(tr(en,"Restore saved settings","Restaurer les réglages enregistrés")).clicked(){self.dialog=Some(Dialog::Restore);}}
  if ui.button(tr(en,"Guided settings","Réglages guidés")).on_hover_text(tr(en,"Restore the previous guided settings.","Revenir aux réglages guidés précédents.")).clicked(){self.dialog=Some(Dialog::Guided);}
  }else if ui.add_enabled(self.fields.valid(),Button::new(tr(en,"Edit as JSON","Modifier en JSON"))).on_hover_text(tr(en,"Copy guided settings into the full native editor.","Copier les réglages guidés dans l’éditeur complet.")).clicked(){
  match advanced::absolute_config(&self.draft){
@@ -1136,6 +1195,10 @@ impl Launcher {
             title(ui, tr(en, "Launch settings", "Réglages de lancement"));
             ui.spacing_mut().item_spacing.y = 5.;
             ui.spacing_mut().interact_size.y = 16.;
+            let individual = settings::has_overrides(s);
+            if individual {
+                effective_summary(ui, s, en);
+            }
             for (key, label) in [
                 ("maxContext", tr(en, "Context", "Contexte")),
                 ("kv", tr(en, "KV cache", "Cache KV")),
@@ -1161,6 +1224,14 @@ impl Launcher {
                     tr(en, "VRAM reserve · MiB", "Réserve VRAM · Mio"),
                 ),
             ] {
+                if individual
+                    && matches!(
+                        key,
+                        "maxContext" | "kv" | "vision" | "drafter" | "spec" | "useControlVector"
+                    )
+                {
+                    continue;
+                }
                 if key == "residentExperts" {
                     ui.separator();
                 }
@@ -1170,6 +1241,7 @@ impl Launcher {
                     _ => &s[key],
                 };
                 let val = match v {
+                    _ if key == "vision" => vision_label(v, en),
                     Value::Bool(true) => tr(en, "Yes", "Oui").into(),
                     Value::Bool(false) => tr(en, "No", "Non").into(),
                     Value::String(x) if x == "dynamic" => tr(en, "Dynamic", "Dynamique").into(),
@@ -1212,9 +1284,12 @@ impl Launcher {
         let en = self.en;
         let mut submit = false;
         let mut cancel = false;
+        let mut discard = false;
         let response=egui::Modal::new(egui::Id::new("confirm")).show(ctx,|ui|{
  ui.set_width(350.);
  match dialog {
+ Dialog::Close=>{title(ui,tr(en,"Save before closing?","Enregistrer avant de fermer ?"));ui.label(tr(en,"Unsaved changes will be lost.","Les modifications non enregistrées seront perdues."));}
+ Dialog::Restore=>{title(ui,tr(en,"Restore saved settings?","Restaurer les réglages enregistrés ?"));ui.label(tr(en,"This discards the current draft.","Le brouillon actuel sera supprimé."));}
  Dialog::RawStart=>{title(ui,tr(en,"Start with this JSON?","Démarrer avec ce JSON ?"));ui.label(tr(en,"Only continue if you trust all paths, programs and network settings.","Vérifiez les chemins, les programmes et les accès réseau avant de continuer."));}
  Dialog::Guided=>{title(ui,tr(en,"Discard JSON edits?","Abandonner les modifications JSON ?"));ui.label(tr(en,"Guided settings will be restored. Export your JSON first to keep it.","Les réglages guidés seront restaurés. Exportez le JSON pour le conserver."));}
  Dialog::Import=>{title(ui,tr(en,"Replace this JSON?","Remplacer ce JSON ?"));ui.label(tr(en,"Opening a file replaces the current draft.","Ouvrir un fichier remplace le brouillon actuel."));}
@@ -1224,19 +1299,36 @@ impl Launcher {
  ui.add(egui::TextEdit::singleline(&mut self.name).char_limit(40).desired_width(340.).hint_text(tr(en,"Profile name","Nom du profil")));
  },
  Dialog::Delete=>{title(ui,tr(en,"Remove saved profile settings?","Retirer les réglages du profil ?"));ui.label(display(&self.name,en));},
- Dialog::Stop=>{title(ui,tr(en,"Stop Basalt Ada?","Arrêter Basalt Ada ?"));ui.label(tr(en,"All active requests will be interrupted.","Les requêtes en cours seront interrompues."));}
+ Dialog::Stop=>{if self.state["placementAtRisk"]==true {ui.label(tr(en,"API-only mode prevents unloading. Recent expert placement changes may be lost.","En mode API seule, le déchargement est indisponible. Les derniers changements de placement peuvent être perdus."));}title(ui,tr(en,"Stop Basalt Ada?","Arrêter Basalt Ada ?"));ui.label(tr(en,"All active requests will be interrupted.","Les requêtes en cours seront interrompues."));}
  }
  ui.horizontal(|ui|{
  cancel=ui.button(tr(en,"Cancel","Annuler")).clicked();
- submit=ui.add_enabled(dialog!=Dialog::Save||(!self.name.trim().is_empty()&&self.fields.valid()),Button::new(tr(en,"Confirm","Confirmer"))).clicked();
+ if dialog==Dialog::Close{
+ discard=ui.add_enabled(self.task.is_none(),Button::new(tr(en,"Discard","Abandonner"))).clicked();
+ submit=ui.add_enabled(self.task.is_none(),primary(tr(en,"Save","Enregistrer"))).clicked();
+ }else{
+ submit=ui.add_enabled(dialog!=Dialog::Save||(!self.name.trim().is_empty()&&self.fields.valid()),Button::new(tr(en,"Confirm","Confirmer"))).clicked();}
  });
  });
+        if discard {
+            self.exit_ready = true;
+            return;
+        }
         if cancel || response.should_close() {
             self.dialog = None;
             return;
         }
         if submit {
             self.dialog = None;
+            if dialog == Dialog::Close {
+                self.submit(ctx, "settings");
+                self.close_after_save = matches!(self.task, Some(("settings", _)));
+                return;
+            }
+            if dialog == Dialog::Restore {
+                self.restore();
+                return;
+            }
             if dialog == Dialog::RawStart {
                 self.send(
                     ctx,
@@ -1379,6 +1471,13 @@ impl Launcher {
                             }
                             upstream_ui::show(ui, &mut self.draft, en);
                         } else if stopped {
+                            if !self.advanced && settings::has_overrides(&self.draft){
+ tile().show(ui,|ui|{
+ ui.set_width(ui.available_width());
+ effective_summary(ui,&self.draft,en);
+ ui.label(small(tr(en,"Individual values take priority over the global settings below. Edit them in Advanced → Adapters.","Ces valeurs priment sur les réglages globaux ci-dessous. Modifiez-les dans Avancé → Adaptateurs.")));
+ });
+ }
                             let (scan, check) = self.fields.show(
                                 ui,
                                 &mut self.draft,
@@ -1479,7 +1578,7 @@ pub fn smoke() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn example(ctx: &Gui) -> Launcher {
+    pub(super) fn example(ctx: &Gui) -> Launcher {
         let mut s = settings::defaults();
         settings::apply_presets(&mut s);
         let p = s["presets"][0].clone();
@@ -1566,6 +1665,33 @@ mod tests {
         assert!(app.task.is_none() && app.dialog == Some(Dialog::RawStart));
     }
     #[test]
+    fn pending_close_and_restore() {
+        let ctx = Gui::default();
+        let mut app = example(&ctx);
+        app.draft["upstreamJson"] = json!("{}");
+        app.request_close();
+        assert!(!app.exit_ready && app.dialog == Some(Dialog::Close));
+        app.restore();
+        assert!(!app.dirty());
+        app.request_close();
+        assert!(app.exit_ready);
+    }
+    #[test]
+    fn individual_profile_summary() {
+        let ctx = Gui::default();
+        let mut app = example(&ctx);
+        let f = app.draft["models"][0].as_str().unwrap().to_owned();
+        app.draft["modelOverrides"][&f] = json!({"settings":{"max-context":262144}});
+        assert!(!matches_profile(&app.draft, &app.state["presets"][0]));
+        assert_eq!(
+            settings::config(&app.draft)["models"][0]["max-context"],
+            262144
+        );
+        assert_eq!(vision_label(&json!("0"), false), "GPU 0");
+        assert_eq!(vision_label(&json!(1), true), "GPU 1");
+        frame(&ctx, &mut app, vec![]);
+    }
+    #[test]
     fn profile_does_not_replace_local_paths() {
         let ctx = Gui::default();
         let mut app = example(&ctx);
@@ -1578,3 +1704,7 @@ mod tests {
         assert!(matches_profile(&app.draft, &app.state["presets"][3]));
     }
 }
+
+#[cfg(test)]
+#[path = "visual_tests.rs"]
+mod visual_tests;

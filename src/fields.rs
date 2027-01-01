@@ -3,6 +3,24 @@ use egui::{self, RichText, TextEdit, Ui};
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::LazyLock};
 
+pub(crate) const KV_FORMATS: &[&str] =
+    &["int8", "k8v5", "k8v4", "nvfp4", "fp16", "fp8", "zha", "f32"];
+
+pub(crate) fn extended_kv(file: &str) -> bool {
+    let file = file.to_ascii_lowercase();
+    !["qwen4-", "qwen3.8-", "qwen3.6-"]
+        .iter()
+        .any(|prefix| file.starts_with(*prefix))
+}
+
+pub(crate) fn kv_options(extended: bool, current: &Value) -> &'static [&'static str] {
+    if extended || matches!(current.as_str(), Some("fp8" | "zha" | "f32")) {
+        KV_FORMATS
+    } else {
+        &KV_FORMATS[..5]
+    }
+}
+
 struct Setting {
     key: &'static str,
     title: [&'static str; 2],
@@ -526,12 +544,12 @@ impl Fields {
                 .starts_with("qwen4-35b-a3b")
         });
         let other_family = key == "kv"
-            && d["models"].as_array().into_iter().flatten().any(|m| {
-                let file = m.as_str().unwrap_or("").to_ascii_lowercase();
-                !file.starts_with("qwen4-")
-                    && !file.starts_with("qwen3.8-")
-                    && !file.starts_with("qwen3.6-")
-            });
+            && d["models"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .any(extended_kv);
         let enabled = match key {
             "residentBudgetGib" => d["residentExperts"] == true,
             "drafter" | "useControlVector" => qwen,
@@ -589,15 +607,12 @@ impl Fields {
         match key {
             "kv" | "drafter" | "vision" => {
                 let options: &[&str] = match key {
-                    "kv" if other_family || matches!(v.as_str(), Some("fp8" | "zha" | "f32")) => {
-                        &["int8", "k8v5", "k8v4", "nvfp4", "fp16", "fp8", "zha", "f32"]
-                    }
-                    "kv" => &["int8", "k8v5", "k8v4", "nvfp4", "fp16"],
+                    "kv" => kv_options(other_family, v),
                     "drafter" => &["auto", "mtp", "dflash2", "dmtp"],
                     _ => &["dynamic", "cpu", "gpu", "off"],
                 };
                 let mut gpu = (key == "vision")
-                    .then(|| v.as_str()?.parse::<u32>().ok())
+                    .then(|| v.as_str()?.parse::<u16>().ok())
                     .flatten();
                 let options: Vec<_> = options
                     .iter()
@@ -1051,7 +1066,7 @@ impl Fields {
                 });
             });
         });
-        if general.is_empty() && extras.is_empty() && adapter_count == 0 && self.scope != ADAPTERS {
+        if general.is_empty() && extras.is_empty() && adapter_count == 0 {
             tile().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.weak(tr(en, "No matching settings", "Aucun réglage trouvé"));
@@ -1099,7 +1114,7 @@ impl Fields {
                 }
             });
         }
-        if adapter_count > 0 || self.scope == ADAPTERS {
+        if adapter_count > 0 {
             let query = plain(self.query.trim());
             crate::adapters::show(ui, draft, en, &query, self.custom);
         }
@@ -1172,6 +1187,33 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn empty_adapter_filter_offers_recovery() {
+        let ctx = egui::Context::default();
+        crate::desktop::theme(&ctx);
+        let mut draft = crate::settings::defaults();
+        draft["models"] = json!(["model.basalt"]);
+        for (en, label) in [(true, "Clear filters"), (false, "Effacer les filtres")] {
+            let mut fields = Fields {
+                scope: ADAPTERS,
+                custom: true,
+                ..Default::default()
+            };
+            let mut advanced = true;
+            let out = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.set_width(600.);
+                    fields.show(ui, &mut draft, en, &mut advanced, false);
+                });
+            });
+            assert!(
+                out.shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == label))
+            );
+        }
+    }
+
     #[test]
     fn specialist_filters_leave_overrides_untouched() {
         let ctx = egui::Context::default();

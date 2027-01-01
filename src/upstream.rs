@@ -166,12 +166,44 @@ pub fn validate(s: &Value) -> Result<()> {
     let data = effective(s)?;
     network::validate(&data)?;
     network::endpoint(&data, false)?;
-    Ok(())
+    advanced::validate_destinations(s)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_modes_protect_settings_and_runtime_files() {
+        let mut s = settings::defaults();
+        s["installDir"] = json!(env::temp_dir());
+        s["models"] = json!(["base.basalt"]);
+        s["extra"]["engine"]["draft-log"] = json!(settings_file());
+        assert!(advanced::validate_outputs(&s).is_err());
+        s["upstreamJson"] = json!(advanced::absolute_config(&s).unwrap().to_string());
+        assert!(validate(&s).is_err());
+        s["apiKeyFile"] = json!(env::temp_dir().join("key.txt"));
+        s["upstreamJson"] = json!(r#"{"engine":{"draft-log":"key.txt"}}"#);
+        assert!(advanced::validate_destinations(&s).is_err());
+        s["apiKeyFile"] = json!("");
+        for doc in [
+            json!({"engine":{"--draft_log":"./SERVER-CONTROL.LOG"}}),
+            json!({"engine":{"draft-log":"key.txt:stream"}}),
+            json!({"server":{"totals-file":settings::CONFIG}}),
+            json!({"models":[{"model":"a.basalt","expert-profile-save":"./server-control.log.bak-basalt-control"}]}),
+            json!({"models":[{"model":"a.basalt","adapter":{"file":"weights.dat"},"draft-log":"weights.dat"}]}),
+            json!({"models":[{"model":"a.basalt"},{"model":"b.basalt"}],"engine":{"expert-profile-save":"shared.json"}}),
+            json!({"models":[{"model":"a.basalt","draft-log":"./shared.log"}],"server":{"totals-file":"shared.log"}}),
+        ] {
+            s["upstreamJson"] = json!(doc.to_string());
+            let err = validate(&s).unwrap_err();
+            assert!(err.to_string().contains("Chemin de sortie"), "{doc}: {err}");
+        }
+        let safe = json!({"models":[{"model":"a.basalt","alias":"a"},{"base":"a","alias":"variant"}],
+                           "engine":{"expert-profile-save":"placement.json","draft-log":"debug.log"},
+                           "server":{"totals-file":"off"}});
+        s["upstreamJson"] = json!(safe.to_string());
+        validate(&s).unwrap();
+    }
     #[test]
     fn comments_and_variants() {
         let v=parse(r#"{"server":{"cors_origin":"https://example.test"}, // remark

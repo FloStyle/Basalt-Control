@@ -35,3 +35,4 @@
 
 !/tools/
 !/tools/check_upstream.py
+!/src/visual_tests.rs

@@ -1,6 +1,36 @@
 //! Keep the launcher's client local even when a listener accepts LAN clients.
 use super::*;
+use std::io::{BufRead, BufReader};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+
+// Match serve.security.api_key_from_file + api_key_of. Never include a key in errors.
+fn first_line(reader: impl BufRead) -> Result<String> {
+    let invalid = "Première ligne du fichier de clé API vide ou invalide.";
+    let line = reader
+        .split(b'\n')
+        .next()
+        .context(invalid)?
+        .context(invalid)?;
+    let bytes = line.split(|&b| b == b'\r').next().context(invalid)?;
+    let text = std::str::from_utf8(bytes).context(invalid)?;
+    let key = text.strip_prefix('\u{feff}').unwrap_or(text).trim();
+    ensure!(
+        !key.is_empty() && reqwest::header::HeaderValue::from_bytes(key.as_bytes()).is_ok(),
+        invalid
+    );
+    Ok(key.to_owned())
+}
+
+pub fn api_key(s: &Value) -> Result<Option<String>> {
+    let path = Path::new(string(s, "apiKeyFile"));
+    if path.as_os_str().is_empty() {
+        return Ok(None);
+    }
+    let missing = "Fichier de clé API introuvable.";
+    ensure!(path.is_absolute() && path.is_file(), missing);
+    let file = fs::File::open(path).context(missing)?;
+    first_line(BufReader::new(file)).map(Some)
+}
 
 fn address(server: &Value, key: &str) -> Result<IpAddr> {
     let raw = string(server, key);
@@ -40,12 +70,12 @@ pub fn validate(s: &Value) -> Result<()> {
             "Choisissez un port web de 1024 à 65535 distinct du port API."
         );
     }
+    let authenticated = api_key(s)?.is_some();
     for key in ["host", "web-host"] {
         let ip = address(server, key)?;
         if !ip.is_loopback() {
-            let file = string(s, "apiKeyFile");
             ensure!(
-                !file.is_empty() && fs::read_to_string(file).is_ok_and(|v| !v.trim().is_empty()),
+                authenticated,
                 "Une écoute réseau nécessite un fichier de clé API non vide."
             );
             check_local(ip)?;
@@ -70,6 +100,7 @@ pub fn endpoint(s: &Value, web: bool) -> Result<SocketAddr> {
         s
     };
     let srv = &s["extra"]["server"];
+    ensure!(!web || srv["no-ui"] != true, "Interface web désactivée.");
     let split = web && !srv["web-port"].is_null();
     let ip = local(address(srv, if split { "web-host" } else { "host" })?);
     let port = if split { &srv["web-port"] } else { &s["port"] };
@@ -90,6 +121,37 @@ pub fn control_route(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn key_uses_only_utf8_first_line() {
+        for sample in [
+            "\u{feff}  clé \r\nnotes",
+            "clé\nnotes",
+            "clé\rnotes",
+            "\u{feff}clé",
+        ] {
+            assert_eq!(first_line(sample.as_bytes()).unwrap(), "clé");
+        }
+        for invalid in [
+            "",
+            "\u{feff}",
+            "\u{feff} \t\r\nnotes",
+            "\nnotes",
+            "non\0printable",
+        ] {
+            assert!(first_line(invalid.as_bytes()).is_err());
+        }
+        assert!(first_line(&b"\xff\n"[..]).is_err());
+    }
+    #[test]
+    fn api_only_has_no_control_surface() {
+        let mut s = settings::defaults();
+        s["extra"]["server"] = json!({"no-ui":true});
+        assert!(url(&s, false).is_ok());
+        assert!(url(&s, true).is_err());
+        s["upstreamJson"] = json!(r#"{"server":{"no-ui":true}}"#);
+        assert!(url(&s, false).is_ok());
+        assert!(url(&s, true).is_err());
+    }
     #[test]
     fn split_and_local_defaults() {
         let mut s = settings::defaults();

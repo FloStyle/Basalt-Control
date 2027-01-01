@@ -128,13 +128,9 @@ pub fn validate_outputs(s: &Value) -> Result<()> {
         );
     }
     let files = s["models"].as_array().context("Modèles manquants")?;
-    let mut paths = Vec::new();
     for file in files.iter().filter_map(Value::as_str) {
         let target = &s["modelOverrides"][file]["settings"];
         let path = target["expert-profile-save"].as_str().unwrap_or(save);
-        if !path.is_empty() {
-            paths.push(profile_path(path, file));
-        }
         if let Some(n) = target["expert-profile-save-every"].as_f64() {
             ensure!(
                 n >= 0. && !path.is_empty(),
@@ -142,45 +138,123 @@ pub fn validate_outputs(s: &Value) -> Result<()> {
             );
         }
     }
-    if let Some(log) = engine["draft-log"].as_str() {
-        paths.push(log.into())
+    validate_destinations(s)
+}
+
+// Inspect the configuration after guided overrides and {model} expansion, or
+// after native key normalization. Both launch paths run from the install folder.
+pub fn validate_destinations(s: &Value) -> Result<()> {
+    let cfg = absolute_config(s)?;
+    let engine = &cfg["engine"];
+    let server = &cfg["server"];
+    let models = cfg["models"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let mut paths = Vec::new();
+    for section in std::iter::once(engine).chain(models) {
+        for key in [
+            "draft-log",
+            "dump-residual",
+            "dump-routing",
+            "dump-mixed",
+            "dump-final-r",
+            "ppl-out",
+            "diag-gpu-trace",
+            "diag-logits",
+            "shared-expert-arena",
+        ] {
+            if let Some(path) = section[key].as_str() {
+                paths.push(path);
+            }
+        }
     }
-    if let Some(dest) = server["totals-file"]
-        .as_str()
-        .filter(|v| !matches!(*v, "off" | "none"))
+    // Independent packs need distinct placement files. Adapter variants share
+    // their base engine and therefore do not create an additional writer.
+    let shared = engine["expert-profile-save"].as_str();
+    let mut packs = models
+        .iter()
+        .filter(|row| row.get("model").is_some())
+        .peekable();
+    if packs.peek().is_none() {
+        paths.extend(shared);
+    }
+    for pack in packs {
+        paths.extend(pack["expert-profile-save"].as_str().or(shared));
+    }
+    if let Some(dest) = server["totals-file"].as_str()
+        && !dest.is_empty()
+        && !dest.eq_ignore_ascii_case("off")
+        && !dest.eq_ignore_ascii_case("none")
     {
-        paths.push(dest.into())
+        paths.push(dest);
     }
     if paths.is_empty() {
         return Ok(());
     }
     let mut reserved = std::collections::HashSet::new();
+    let dir = root(s);
     for file in [
         settings_file(),
         settings_file().with_file_name("settings.json"),
+        settings_file().with_file_name("settings-ud.json"),
         settings_file().with_file_name("language.txt"),
         settings_file().with_file_name("last-run.json"),
-        root(s).join(settings::CONFIG),
-        root(s).join("server-control.log"),
-        root(s).join("bin/basalt.exe"),
+        dir.join(settings::CONFIG),
+        dir.join("server-control.log"),
+        dir.join("bin/basalt.exe"),
     ] {
         reserved.insert(export_config::normalized(&file)?);
+        let mut backup = file.into_os_string();
+        backup.push(".bak-basalt-control");
+        reserved.insert(export_config::normalized(Path::new(&backup))?);
     }
-    for input in [
-        string(s, "apiKeyFile"),
-        string(s, "controlVectorFile"),
-        string(engine, "expert-profile"),
-        string(&extra["model"], "chat-template-file"),
-    ]
-    .into_iter()
-    .filter(|x| !x.is_empty())
-    {
-        reserved.insert(export_config::normalized(Path::new(input))?);
+    let mut protect = |input: &str| -> Result<()> {
+        if !input.is_empty() {
+            reserved.insert(export_config::normalized(&dir.join(input))?);
+        }
+        Ok(())
+    };
+    protect(string(s, "apiKeyFile"))?;
+    protect(string(s, "controlVectorFile"))?;
+    protect(string(server, "tokenizer"))?;
+    protect(string(server, "script"))?;
+    for section in std::iter::once(engine).chain(models) {
+        for key in [
+            "model",
+            "expert-profile",
+            "chat-template-file",
+            "vision-exe",
+            "draft-vocab",
+            "loop",
+            "lptune-file",
+            "tokens-file",
+            "ppl-base",
+            "diag-gpu-ref",
+            "spec-oracle",
+            "image",
+            "ablate",
+        ] {
+            protect(string(section, key))?;
+        }
+        let adapters = &section["adapter"];
+        for entry in adapters
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(std::slice::from_ref(adapters))
+        {
+            protect(entry.as_str().unwrap_or_else(|| string(entry, "file")))?;
+        }
     }
     for output in paths {
-        let p = Path::new(&output);
+        let p = dir.join(output);
+        // Drive-relative paths and NTFS alternate streams must not bypass
+        // canonical comparisons. Windows strips trailing dots and spaces.
         ensure!(
-            p.is_absolute()
+            !output.trim().is_empty()
+                && !output.ends_with(['.', ' '])
+                && p.is_absolute()
+                && !p.components().any(|c| matches!(c, std::path::Component::Normal(name) if name.to_string_lossy().contains(':')))
                 && !p.is_dir()
                 && !p.is_symlink()
                 && !matches!(
@@ -191,7 +265,7 @@ pub fn validate_outputs(s: &Value) -> Result<()> {
                         .as_str(),
                     "basalt" | "exe" | "dll" | "gguf" | "safetensors"
                 )
-                && reserved.insert(export_config::normalized(p)?),
+                && reserved.insert(export_config::normalized(&p)?),
             "Chemin de sortie réservé, dupliqué ou invalide."
         );
     }

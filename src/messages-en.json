@@ -1,4 +1,5 @@
 {
+  "Première ligne du fichier de clé API vide ou invalide.": "The API key file has an empty or invalid first line.",
   "Options avancées invalides.": "Invalid advanced settings.",
   "Groupe de réglages inconnu : {scope}": "Unknown settings group ({scope}).",
   "Groupe de réglages invalide.": "Invalid settings group.",

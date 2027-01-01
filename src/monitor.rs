@@ -915,7 +915,9 @@ pub fn models(ui: &mut Ui, s: &V, en: bool) -> Option<String> {
                             if let Some(error) = item["error"].as_str().filter(|x| !x.is_empty()) {
                                 ui.colored_label(WARN, error);
                             }
-                            if !active
+                            if s["webDisabled"] != true
+                                && !served.is_empty()
+                                && !active
                                 && ready
                                 && status != Some("loading")
                                 && ui
