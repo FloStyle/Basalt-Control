@@ -24,8 +24,10 @@ pub fn defaults() -> Value {
             let dir = exe.parent()?;
             dir.join("bin/basalt.exe").is_file().then(|| dir.to_owned())
         })
-        .unwrap_or_else(|| PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Basalt-Ada"));
-    json!({"extra":advanced::empty(),"installDir":install_dir,"models":[],"port":8082,"maxContext":102400,"kv":"int8","spec":8,"drafter":"auto","vision":"dynamic","residentExperts":true,"residentBudgetGib":0,"checkpointPoolMib":0,"conversationCacheMib":0,"vramReserveMib":0,"useControlVector":false,"controlVectorFile":"","apiKeyFile":"","presets":[]})
+        .unwrap_or_else(|| {
+            PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Basalt-Ada")
+        });
+    json!({"extra":advanced::empty(),"upstreamJson":"","modelOverrides":{},"installDir":install_dir,"models":[],"port":8082,"maxContext":102400,"kv":"int8","spec":8,"drafter":"auto","vision":"dynamic","residentExperts":true,"residentBudgetGib":0,"checkpointPoolMib":0,"conversationCacheMib":0,"vramReserveMib":0,"useControlVector":false,"controlVectorFile":"","apiKeyFile":"","presets":[]})
 }
 pub fn available(root: &Path) -> Vec<String> {
     let mut list = fs::read_dir(root.join("models"))
@@ -160,11 +162,15 @@ pub fn validate_options(s: &Value) -> Result<()> {
         "Sélection des experts invalide."
     );
     ensure!(
-        matches!(string(s, "kv"), "int8" | "k8v5" | "k8v4" | "nvfp4" | "fp16"),
+        matches!(
+            string(s, "kv"),
+            "int8" | "k8v5" | "k8v4" | "nvfp4" | "fp16" | "fp8" | "zha" | "f32"
+        ),
         "Cache KV invalide."
     );
     ensure!(
-        matches!(string(s, "vision"), "off" | "dynamic" | "cpu"),
+        matches!(string(s, "vision"), "off" | "dynamic" | "cpu")
+            || string(s, "vision").parse::<u16>().is_ok(),
         "Mode vision invalide."
     );
     Ok(())
@@ -181,6 +187,15 @@ pub fn validate(s: &Value) -> Result<()> {
             .is_some_and(|n| (1024..=65535).contains(&n)),
         "Port entre 1024 et 65535."
     );
+    if upstream::active(s) {
+        upstream::validate(s)?;
+        let key = string(s, "apiKeyFile");
+        ensure!(
+            key.is_empty() || (Path::new(key).is_absolute() && Path::new(key).is_file()),
+            "Fichier de clé API introuvable."
+        );
+        return Ok(());
+    }
     let names = s["models"].as_array().context("Modèles manquants")?;
     ensure!(!names.is_empty(), "Sélectionne au moins un modèle.");
     let mut unique = HashSet::new();
@@ -193,6 +208,9 @@ pub fn validate(s: &Value) -> Result<()> {
         );
     }
     validate_options(s)?;
+    network::validate(s)?;
+    advanced::validate_outputs(s)?;
+    adapters::validate(s)?;
     ensure!(
         matches!(string(s, "drafter"), "auto" | "mtp" | "dflash2" | "dmtp"),
         "Choix du modèle de brouillon invalide."
@@ -203,7 +221,13 @@ pub fn validate(s: &Value) -> Result<()> {
     );
     let vec = string(s, "controlVectorFile");
     let key = string(s, "apiKeyFile");
-    if s["useControlVector"] == true && unique.iter().any(|name| name.starts_with("qwen4-35b-a3b"))
+    if s["useControlVector"] == true
+        && names.iter().filter_map(Value::as_str).any(|file| {
+            let o = &s["modelOverrides"][file];
+            file.to_lowercase().starts_with("qwen4-35b-a3b")
+                && o["plain"] != true
+                && o["adapters"].as_array().is_none_or(Vec::is_empty)
+        })
     {
         ensure!(
             s["kv"] != "k8v4",
@@ -224,6 +248,9 @@ pub fn validate(s: &Value) -> Result<()> {
     Ok(())
 }
 pub fn config(s: &Value) -> Value {
+    if upstream::active(s) {
+        return upstream::parse(string(s, "upstreamJson")).unwrap_or(Value::Null);
+    }
     let mut engine = json!({});
     if s["residentExperts"] == true {
         engine["resident-experts"] = json!(true);
@@ -242,7 +269,8 @@ pub fn config(s: &Value) -> Value {
     }
     let models=s["models"].as_array().unwrap().iter().map(|name|{
         let file=name.as_str().unwrap();
-        let mut m=json!({"model":format!("models/{file}"),"alias":&file[..file.len()-7],"max-context":s["maxContext"],"kv":s["kv"],"vision":s["vision"],"spec":s["spec"],"fit-max-tokens":true});
+        let mut m=json!({"model":format!("models/{file}"),"alias":file.strip_suffix(".basalt").unwrap_or(file),"max-context":s["maxContext"],"kv":s["kv"],"vision":s["vision"],"spec":s["spec"],"fit-max-tokens":true});
+        if let Ok(index)=string(s,"vision").parse::<u16>(){m["vision"]=json!(index);}
         if file.to_lowercase().starts_with("qwen4-35b-a3b"){
             if s["drafter"]!="auto"{m["drafter"]=s["drafter"].clone()}
             if s["useControlVector"]==true{m["adapter"]=json!({"file":s["controlVectorFile"],"scale":1,"layers":[1,39],"mode":"project"})}
@@ -251,13 +279,29 @@ pub fn config(s: &Value) -> Value {
     }).collect::<Vec<_>>();
     let mut result = json!({"version":2,"models":models,"engine":engine,"server":{"host":"127.0.0.1","port":s["port"]}});
     advanced::apply(s, &mut result);
+    adapters::apply(s, &mut result);
+    advanced::expand_profiles(s, &mut result);
     result
 }
 pub fn merge(s: &Value) -> Value {
     let mut presets = vec![];
     for (name, ctx, kv, vision, ram, reserve) in [
-        ("Basalt officiel 512K · NVFP4", 524288, "nvfp4", "dynamic", 8, 400),
-        ("Basalt officiel 256K · NVFP4", 262144, "nvfp4", "dynamic", 8, 400),
+        (
+            "Basalt officiel 512K · NVFP4",
+            524288,
+            "nvfp4",
+            "dynamic",
+            8,
+            400,
+        ),
+        (
+            "Basalt officiel 256K · NVFP4",
+            262144,
+            "nvfp4",
+            "dynamic",
+            8,
+            400,
+        ),
         ("UD v3.5 256K · K8V5", 262144, "k8v5", "dynamic", 8, 400),
         ("UD v3.5 256K · NVFP4", 262144, "nvfp4", "dynamic", 8, 400),
         ("UD v3.5 512K · NVFP4", 524288, "nvfp4", "dynamic", 8, 400),

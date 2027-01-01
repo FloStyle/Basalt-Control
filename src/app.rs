@@ -55,9 +55,17 @@ pub fn api(s: &Value, path: &str, body: Option<Value>) -> Result<Value, String> 
                 .build()
                 .unwrap()
         });
-        let url = format!("{}{path}", base(s)?);
+        let url = format!("{}{path}", network::url(s, network::control_route(path))?);
         let mut req = match body {
-            Some(v) => http.post(url).json(&v).timeout(Duration::from_secs(600)),
+            Some(v) => {
+                http.post(url)
+                    .json(&v)
+                    .timeout(Duration::from_secs(if path == "/v1/unload" {
+                        8
+                    } else {
+                        600
+                    }))
+            }
             None => http.get(url).timeout(Duration::from_millis(2200)),
         };
         let key = string(s, "apiKeyFile");
@@ -75,9 +83,7 @@ pub fn api(s: &Value, path: &str, body: Option<Value>) -> Result<Value, String> 
     perform(s, path, body).map_err(|e| e.to_string())
 }
 fn base(s: &Value) -> Result<String> {
-    let port = s["port"].as_u64().context("Port invalide")?;
-    ensure!((1024..=65535).contains(&port), "Port invalide.");
-    Ok(format!("http://127.0.0.1:{port}"))
+    network::url(s, false)
 }
 fn start(s: &Value) -> Result<Value> {
     advanced::check(s)?;
@@ -86,8 +92,7 @@ fn start(s: &Value) -> Result<Value> {
         process::find(dir, false)?.is_empty(),
         "Cette installation est déjà active."
     );
-    let port = s["port"].as_u64().unwrap() as u16;
-    let check = std::net::TcpListener::bind(("127.0.0.1", port))
+    let check = std::net::TcpListener::bind(network::endpoint(s, false)?)
         .context("Le port demandé est déjà utilisé")?;
     let cfg = dir.join(CONFIG);
     let home = dir.join("home");
@@ -125,6 +130,22 @@ fn start(s: &Value) -> Result<Value> {
 fn status(mut s: Value) -> Result<Value> {
     let procs = process::find(root(&s), false)?;
     let summary = metrics::metrics(&s, !procs.is_empty());
+    let runtime = if upstream::active(&s) {
+        upstream::effective(&s).unwrap_or_default()
+    } else {
+        s.clone()
+    };
+    s["webDisabled"] = json!(runtime["extra"]["server"]["no-ui"] == true);
+    s["traceEnabled"] = json!(
+        runtime["extra"]["engine"]["trace-ring"].is_number()
+            || runtime["extra"]["engine"]["trace-ring"] == true
+            || runtime["extra"]["server"]["debug"] == true
+    );
+    s["apiEndpoint"] = json!(
+        network::endpoint(&runtime, false)
+            .ok()
+            .map(|addr| format!("http://{addr}/v1"))
+    );
     s["pids"] = json!(procs.iter().map(|p| p.pid).collect::<Vec<_>>());
     s["startedAt"] = json!(procs.iter().map(|p| p.started).min());
     s["available"] = json!(available(root(&s)));
@@ -151,12 +172,21 @@ pub fn handle(a: &str, b: &Value, owner: isize) -> Result<Value> {
     if a == "language" {
         let lang = string(b, "lang");
         ensure!(matches!(lang, "fr" | "en"), "FR / EN");
-        write_backup(&settings_file().with_file_name("language.txt"), lang.as_bytes())?;
+        write_backup(
+            &settings_file().with_file_name("language.txt"),
+            lang.as_bytes(),
+        )?;
         return Ok(json!({"lang":lang}));
     }
     let mut s = read()?;
     match a {
         "status" => status(s),
+        "import" => {
+            let Some(path) = export_config::choose_path(owner, true)? else {
+                return Ok(json!({"cancelled":true}));
+            };
+            Ok(json!({"raw":upstream::import(&path)?}))
+        }
         "export" => export_config::dialog(&s, b, owner),
         "check" => {
             advanced::check(&with_draft(&s, b)?)?;
@@ -190,6 +220,26 @@ pub fn handle(a: &str, b: &Value, owner: isize) -> Result<Value> {
         }
         "start" => start(&s),
         "stop" => {
+            let cfg = config(&s);
+            if !process::find(root(&s), false)?.is_empty() {
+                for row in cfg["models"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|x| x.get("model").is_some())
+                {
+                    if cfg["engine"]["expert-profile-save"].is_string()
+                        || row["expert-profile-save"].is_string()
+                    {
+                        // Allow an idle engine to persist its learned placement before termination.
+                        let body = row
+                            .get("alias")
+                            .map(|a| json!({"model":a}))
+                            .unwrap_or_else(|| json!({}));
+                        let _ = api(&s, "/v1/unload", Some(body));
+                    }
+                }
+            }
             process::stop(root(&s))?;
             Ok(json!({}))
         }
@@ -197,20 +247,40 @@ pub fn handle(a: &str, b: &Value, owner: isize) -> Result<Value> {
             arboard::Clipboard::new()?.set_text(format!("{}/v1", base(&s)?))?;
             Ok(json!({}))
         }
+        "trace" => {
+            ensure!(
+                !process::find(root(&s), false)?.is_empty(),
+                "Serveur inactif."
+            );
+            api(&s, "/v1/trace", Some(json!({}))).map_err(|e| anyhow::anyhow!("{e}"))
+        }
         "open" => {
+            ensure!(
+                (if upstream::active(&s) {
+                    upstream::effective(&s)?["extra"]["server"]["no-ui"] != true
+                } else {
+                    s["extra"]["server"]["no-ui"] != true
+                }),
+                "Interface web désactivée."
+            );
             let explorer = PathBuf::from(env::var_os("SystemRoot").context("Windows introuvable")?)
                 .join("explorer.exe");
             Command::new(explorer)
-                .arg(format!("{}/", base(&s)?))
+                .arg(format!("{}/", network::url(&s, true)?))
                 .spawn()?;
             Ok(json!({}))
         }
         "load" => {
             let model = string(b, "model");
             ensure!(
-                s["models"].as_array().into_iter().flatten().any(|f| f
-                    .as_str()
-                    .is_some_and(|x| x.get(..x.len().saturating_sub(7)) == Some(model))),
+                config(&s)["models"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|m| m["alias"]
+                        .as_str()
+                        .or_else(|| Path::new(string(m, "model")).file_stem()?.to_str())
+                        == Some(model)),
                 "Modèle inconnu."
             );
             ensure!(

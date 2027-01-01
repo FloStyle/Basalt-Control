@@ -5,7 +5,7 @@
   ],
   "no-ui": [
     "API seule",
-    "Désactive la console web et ses routes de suivi. Certaines statistiques du lanceur peuvent devenir indisponibles."
+    "Désactive la console web et ses routes de suivi. Incompatible avec le port web, l’adresse web et l’ouverture automatique. Par défaut la console reste active."
   ],
   "more-samplers": [
     "Échantillonnage avancé",
@@ -17,7 +17,7 @@
   ],
   "session-headers": [
     "En-têtes de session",
-    "Indique les en-têtes HTTP à lire en priorité pour retrouver la conversation associée à une requête."
+    "Noms d’en-têtes HTTP séparés par des virgules. Basalt les consulte avant les en-têtes intégrés pour déterminer la session. Laissez vide pour conserver la liste intégrée."
   ],
   "max-payload-mib": [
     "Taille des requêtes · Mio",
@@ -244,8 +244,8 @@
     "Réserve des tokens de sortie pour terminer la réflexion et répondre. Choisir auto pour laisser Basalt décider ou 0 pour ne rien réserver."
   ],
   "expert-profile": [
-    "Profil des experts",
-    "Fichier qui indique quels experts placer en mémoire vidéo au chargement du modèle."
+    "Profil initial des experts",
+    "Chemin absolu du profil qui choisit les experts à placer en VRAM au démarrage. Sur DeepSeek, ce fichier est prioritaire sur le placement appris."
   ],
   "ple-io": [
     "Lecture des N-grammes",
@@ -550,5 +550,121 @@
   "resident-cpu-experts": [
     "Experts CPU en RAM ordinaire",
     "Avec les experts mappés en mémoire, conserve les experts résidents dans de la RAM que le système peut déplacer."
+  ],
+  "expert-profile-save": [
+    "Sauvegarde du placement",
+    "Chemin absolu du fichier qui conserve le placement appris des experts pour Qwen4, Flash-Next ou DeepSeek V4.1. Utilisez un fichier par moteur. Avec plusieurs modèles, ajoutez {model} au nom de fichier pour conserver chaque placement séparément. Laissez vide pour désactiver. Un placement appris sur une autre tâche peut ralentir le démarrage suivant."
+  ],
+  "expert-profile-save-every": [
+    "Intervalle de sauvegarde · min",
+    "Avec un fichier de sauvegarde, Basalt attend la fin des requêtes actives et au moins ce nombre de minutes entre deux écritures. Par défaut 10 minutes. La valeur 0 ne sauvegarde qu’à la fermeture normale du moteur."
+  ],
+  "host": [
+    "Adresse d’écoute de l’API",
+    "Adresse IPv4 ou IPv6 de cet ordinateur, localhost ou adresse générique. Par défaut 127.0.0.1. Les adresses 0.0.0.0 et :: exposent le service au réseau. Une adresse non locale exige un fichier de clé API. Limitez les accès dans le pare-feu."
+  ],
+  "web-port": [
+    "Port de la console web",
+    "Sépare la console et les commandes des modèles du port API. Choisissez un port libre différent du port API. Par défaut, un même port sert les deux. Incompatible avec API seule."
+  ],
+  "web-host": [
+    "Adresse de la console web",
+    "Avec un port web distinct, utilisez une adresse IPv4 ou IPv6 locale, localhost ou une adresse générique. Par défaut 127.0.0.1. Hors boucle locale, un fichier de clé API est requis. Exposer la console donne accès aux commandes des modèles aux clients autorisés."
+  ],
+  "open": [
+    "Ouvrir la console au démarrage",
+    "Ouvre le navigateur lorsque Basalt est prêt. Utilise le port web s’il est défini. Désactivé par défaut et incompatible avec API seule."
+  ],
+  "allowed-host": [
+    "Noms d’hôte autorisés",
+    "Accepte aussi ces noms dans l’en-tête HTTP Host. Séparez les noms par des points-virgules. Par défaut aucun nom supplémentaire. Évitez les jokers qui désactivent la vérification."
+  ],
+  "cors-origin": [
+    "Origines CORS autorisées",
+    "Autorise les pages de ces origines à appeler /v1/*. Saisissez des origines de confiance avec protocole et port éventuel, séparées par des points-virgules. Aucune origine supplémentaire par défaut."
+  ],
+  "image-remote-only": [
+    "Restreindre aussi les requêtes locales",
+    "Applique aux requêtes locales les restrictions distantes pour les fichiers et URL de médias. Recommandé derrière un relais qui fait apparaître des requêtes externes comme locales. Désactivé par défaut."
+  ],
+  "image-dir": [
+    "Dossiers de médias accessibles à distance",
+    "Chemins absolus de dossiers autorisés, séparés par des points-virgules. Les clients distants peuvent demander la lecture de fichiers dans ces dossiers. Utilisez des dossiers dédiés sans documents privés. Aucun par défaut."
+  ],
+  "image-url-host": [
+    "Hôtes de médias distants",
+    "Autorise le serveur à récupérer des médias pour des clients distants depuis ces hôtes HTTP ou HTTPS. Saisissez des noms de confiance avec un port éventuel, séparés par des points-virgules. Aucun par défaut."
+  ],
+  "debug": [
+    "Journal de débogage",
+    "Désactivé par défaut. Journalise les requêtes et le texte brut produit par le modèle. Active aussi les alertes de latence et le tampon de traces lorsque le moteur les prend en charge. Ces données peuvent être privées et la collecte augmente la charge."
+  ],
+  "totals-file": [
+    "Fichier des compteurs",
+    "Chemin absolu des totaux de requêtes et de jetons. Par défaut, Basalt les conserve à côté de la configuration. Saisissez off ou none pour désactiver la persistance."
+  ],
+  "totals-reset": [
+    "Réinitialiser les compteurs au démarrage",
+    "Désactivé par défaut. À chaque démarrage, déplace les totaux existants vers un fichier .prev.json et repart de zéro. Désactivez après un démarrage pour ne le faire qu’une fois."
+  ],
+  "decode-timing": [
+    "Chronométrage du décodage",
+    "Qwen4. Détaille le temps avant le premier jeton, les phases CPU et les transferts d’experts. Désactivé par défaut. La collecte peut modifier les performances mesurées."
+  ],
+  "draft-log": [
+    "Journal des propositions",
+    "Chemin absolu du fichier de diagnostic. Consigne la taille, les jetons acceptés et la durée de chaque fenêtre de vérification. Laissez vide pour désactiver. Les écritures répétées consomment de l’espace et peuvent réduire le débit."
+  ],
+  "profile": [
+    "Profilage GPU",
+    "Mesure la durée des étapes GPU de chaque requête sur Qwen4 et Flash-Next. Désactivé par défaut. Le profilage modifie les performances et fausse les comparaisons de débit."
+  ],
+  "wait-stats": [
+    "Temps d’attente du CPU",
+    "Mesure le temps passé par le CPU à attendre lors du décodage de Qwen4 et Flash-Next. Désactivé par défaut. Réservez ce réglage aux diagnostics."
+  ],
+  "gap-warnings": [
+    "Alertes de latence · ms",
+    "Seuil positif en millisecondes. Saisissez all pour lever la limite par session. Basalt limite les alertes à 1 000 par heure. Laissez vide pour désactiver, sauf en mode débogage où le seuil vaut 50 ms par défaut."
+  ],
+  "trace-ring": [
+    "Tampon de traces · s",
+    "Conserve en RAM les dernières secondes d’activité pour une exportation par POST /v1/trace. Choisissez une durée supérieure à 0 et au plus 60 s. Laissez vide pour désactiver, sauf en mode débogage où la durée vaut 10 s par défaut."
+  ],
+  "trace-gap-ms": [
+    "Seuil de capture automatique · ms",
+    "Avec le tampon de traces actif, enregistre une trace lorsque la pause de décodage atteint ce seuil positif, au plus une fois par minute. Laissez vide pour désactiver les captures automatiques."
+  ],
+  "trace-dir": [
+    "Dossier des traces",
+    "Chemin absolu du dossier où écrire les traces JSON. Basalt utilise basalt-traces par défaut. Ce champ seul ne lance aucun enregistrement. Vérifiez le contenu avant de partager un fichier."
+  ],
+  "diag-gpu-cut": [
+    "Couche de séparation des GPU",
+    "En mode split, impose la première couche du second GPU à la place du calcul automatique. Laissez vide pour conserver la répartition normale. Un mauvais choix peut saturer la VRAM."
+  ],
+  "diag-gpu-same": [
+    "Référence sur un seul GPU",
+    "Flash-Next en mode split avec une couche de séparation explicite. Exécute les deux étapes sur le GPU 0 pour comparer les résultats. Désactivé par défaut. Demande davantage de VRAM sur cette carte."
+  ],
+  "diag-main-card-bits": [
+    "Aligner les calculs sur le GPU principal",
+    "Flash-Next. Impose aux autres GPU les algorithmes et le nombre de multiprocesseurs du GPU principal pour comparer les résultats bit à bit. Désactivé par défaut. Peut ralentir la lecture du contexte."
+  ],
+  "diag-fixed-experts": [
+    "Placement fixe de diagnostic",
+    "Flash-Next. Compare deux placements en exécutant les experts du contexte sur GPU et ceux de la vérification sur CPU. Désactivé par défaut. Cette répartition peut fortement ralentir la génération."
+  ],
+  "diag-tensor-link": [
+    "Liaison de test en mode tensor",
+    "Compare les transferts entre deux GPU. host passe par la RAM verrouillée et p2p exige un accès direct entre les cartes. Laissez vide pour conserver la sélection normale."
+  ],
+  "diag-tier-frozen": [
+    "Figer le placement des experts",
+    "Désactive les promotions d’experts pour les tests de répétabilité sur les moteurs compatibles, dont DeepSeek et Mistral 5. Qwen4 et Flash-Next refusent ce réglage. Désactivé par défaut. Peut réduire le débit."
+  ],
+  "diag-drafter-gpu": [
+    "GPU de test du prédicteur",
+    "DeepSeek. Indice du GPU utilisé par le prédicteur pour un test de placement. Laissez vide pour conserver le choix du moteur. La carte sélectionnée doit disposer de suffisamment de VRAM."
   ]
 }

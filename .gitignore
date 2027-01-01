@@ -26,4 +26,12 @@
 !/src/desktop.rs
 !/src/localize.rs
 !/src/window.rs
+!/src/network.rs
+!/src/adapters.rs
+!/src/upstream.rs
+!/src/upstream_ui.rs
+!/src/upstream.json
 !/src/raster.rs
+
+!/tools/
+!/tools/check_upstream.py

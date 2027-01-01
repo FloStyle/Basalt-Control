@@ -1,6 +1,6 @@
 # Basalt Control
 
-A standalone Windows launcher for Basalt-Ada, built with Rust and egui. Select a Qwen4 profile, tune memory use, validate the configuration and monitor local inference from one window. Opening or closing the launcher leaves the server running or stopped as it was.
+A standalone Windows launcher for Basalt-Ada, built with Rust and egui. Choose a model or a Qwen4 quick profile, tune memory use, validate the configuration and monitor local inference from one window. Opening or closing the launcher leaves the server running or stopped as it was.
 
 The interface starts in English for new users. Select **FR** or **EN** in the toolbar to switch languages. The launcher remembers your choice for your Windows account.
 
@@ -38,7 +38,17 @@ Quick profiles select the matching model and restore the profile’s advanced op
 
 ## Settings and shortcuts
 
-**Advanced** exposes 138 additional model, engine and server options. Leave a field empty to use the engine default or click the reset arrow to clear an override. The **Customized** filter shows options you have changed.
+**Advanced** exposes 167 catalogued model, engine and server options. Leave a field empty to use the engine default or click the reset arrow to clear an override. The **Customized** filter shows options you have changed.
+
+Four shortcuts group expert placement and persistence, adapters and control vectors, diagnostics and performance, and networking and web UI. The built-in profiles leave diagnostics unset. Use separate output files for each pack. In guided mode, include `{model}` in a shared placement output path to generate one filename per model. File-specific overrides follow the selected pack across profile changes.
+
+### Native Basalt JSON
+
+Under **Advanced**, choose **Edit as JSON** to copy the guided configuration or **Import JSON** to open a trusted Basalt v2 file. JSON mode takes precedence over guided settings. Returning to guided mode discards JSON edits after confirmation. Export first to keep a copy. Imported config-relative paths are resolved from the source directory. Newly typed relative paths use the Basalt installation directory. Comments are removed on export.
+
+The searchable English and French reference covers all 229 settings in the Basalt-Ada schema at `f0a841c90` (47 server, 33 model, 149 engine). This measures configuration coverage. CLI-only operations, platform restrictions, compiled architectures, model capabilities and runtime behavior are separate. Check configurations with the installed engine before starting. Some settings can run external programs or expose files. Keep credentials in a separate API key file. The launcher requires a local IP or localhost, ports 1024–65535 and a nonempty key file for non-loopback listeners.
+
+Run `python tools/check_upstream.py path/to/basalt_config.schema.json` against a new upstream checkout to detect missing options or translations. Add `--csv coverage.csv` for the detailed report.
 
 | Shortcut | Action |
 | --- | --- |

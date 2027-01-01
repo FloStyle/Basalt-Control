@@ -9,7 +9,8 @@
     "scope": "server",
     "key": "no-ui",
     "type": "boolean",
-    "help": "Disable the web console and its `/api/*` and `/status` routes; serve only the client APIs (`/v1/*`, Anthropic, Kobold, `/metrics`, `/health`). Cannot be combined with `web-port`, `web-host`, or `open`."
+    "help": "Disable the web console and its `/api/*` and `/status` routes; serve only the client APIs (`/v1/*`, Anthropic, Kobold, `/metrics`, `/health`). Cannot be combined with `web-port`, `web-host`, or `open`.",
+    "category": "network"
   },
   {
     "scope": "server",
@@ -35,19 +36,22 @@
     "scope": "server",
     "key": "session-headers",
     "type": "string",
-    "help": "HTTP headers read first for a request's session id, before the built-in list (`x-opencode-session-id`, `x-session-id`, `x-claude-code-session-id` and others); the request body's `session_id` comes last. The id picks the slot that keeps the conversation."
+    "help": "HTTP headers read first for a request's session id, before the built-in list (`x-opencode-session-id`, `x-session-id`, `x-claude-code-session-id` and others); the request body's `session_id` comes last. The id picks the slot that keeps the conversation.",
+    "category": "network"
   },
   {
     "scope": "server",
     "key": "max-payload-mib",
     "type": "integer",
-    "help": "Largest request body the server reads; a bigger one gets a 413."
+    "help": "Largest request body the server reads; a bigger one gets a 413.",
+    "category": "network"
   },
   {
     "scope": "server",
     "key": "request-lines",
     "type": "boolean",
-    "help": "Echo the per-request summary on stdout."
+    "help": "Echo the per-request summary on stdout.",
+    "category": "diagnostics"
   },
   {
     "scope": "server",
@@ -58,7 +62,8 @@
       "auto",
       "on",
       "off"
-    ]
+    ],
+    "category": "diagnostics"
   },
   {
     "scope": "server",
@@ -170,7 +175,8 @@
     "choices": [
       "200",
       "503"
-    ]
+    ],
+    "category": "network"
   },
   {
     "scope": "server",
@@ -404,7 +410,8 @@
     "scope": "engine",
     "key": "expert-profile",
     "type": "string",
-    "help": "Which experts start in VRAM."
+    "help": "Which experts start in VRAM.",
+    "category": "experts"
   },
   {
     "scope": "engine",
@@ -813,13 +820,15 @@
     "scope": "engine",
     "key": "reproducible",
     "type": "boolean",
-    "help": "Decisions that otherwise follow measured times use fixed costs: the draft policy prices a window by its size's prior shape, batch rounds take their fixed rules, the adaptive tier takes each step at a fixed round (waiting for its copies), the prompt split keeps its first cut, and the expert split plans with the link rate the driver reports (generation and width, not probed) and the pool's prior cost. Greedy requests replayed one at a time from the same start then repeat their text and expert placement; concurrent requests repeat only when they are admitted at the same windows. The elastic KV plans its expert-cache cuts from the free VRAM after startup checkpoint reservation (rounded to 32 MiB). If that query fails, it uses live room; otherwise only live room more than 256 MiB below the plan overrides it. Both fallbacks warn. It changes which path computes an expert (GPU or CPU), not the arithmetic of either. `qwen4exp` packs (Flash-Next, Qwen4-MoE) have all of these; other models the draft policy, and the batch rounds where the model measures them (DeepSeek V4.1, Mistral 5). For benchmarks; against `--diag-tier-frozen`: [placement](placement.md). Config: `\"reproducible\": true` under `engine`."
+    "help": "Decisions that otherwise follow measured times use fixed costs: the draft policy prices a window by its size's prior shape, batch rounds take their fixed rules, the adaptive tier takes each step at a fixed round (waiting for its copies), the prompt split keeps its first cut, and the expert split plans with the link rate the driver reports (generation and width, not probed) and the pool's prior cost. Greedy requests replayed one at a time from the same start then repeat their text and expert placement; concurrent requests repeat only when they are admitted at the same windows. The elastic KV plans its expert-cache cuts from the free VRAM after startup checkpoint reservation (rounded to 32 MiB). If that query fails, it uses live room; otherwise only live room more than 256 MiB below the plan overrides it. Both fallbacks warn. It changes which path computes an expert (GPU or CPU), not the arithmetic of either. `qwen4exp` packs (Flash-Next, Qwen4-MoE) have all of these; other models the draft policy, and the batch rounds where the model measures them (DeepSeek V4.1, Mistral 5). For benchmarks; against `--diag-tier-frozen`: [placement](placement.md). Config: `\"reproducible\": true` under `engine`.",
+    "category": "diagnostics"
   },
   {
     "scope": "engine",
     "key": "expert-cache",
     "type": "string",
-    "help": "Expert blobs kept in VRAM. `auto` takes what fits after weights, session and reserve. A count is honoured exactly or the start is refused with a one-line message (what fits, the free VRAM, the reserve); it is never trimmed."
+    "help": "Expert blobs kept in VRAM. `auto` takes what fits after weights, session and reserve. A count is honoured exactly or the start is refused with a one-line message (what fits, the free VRAM, the reserve); it is never trimmed.",
+    "category": "experts"
   },
   {
     "scope": "engine",
@@ -843,13 +852,15 @@
     "scope": "engine",
     "key": "adapt-every",
     "type": "integer",
-    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. An adaptive round every N windows. [adaptive](adaptive.md)"
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. An adaptive round every N windows. [adaptive](adaptive.md)",
+    "category": "experts"
   },
   {
     "scope": "engine",
     "key": "adapt-decay",
     "type": "number",
-    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Factor applied to routing counts after each round. [adaptive](adaptive.md)"
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Factor applied to routing counts after each round. [adaptive](adaptive.md)",
+    "category": "experts"
   },
   {
     "scope": "engine",
@@ -861,13 +872,15 @@
     "scope": "engine",
     "key": "adapt-swaps",
     "type": "integer",
-    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Most experts one round swaps into the main GPU. [adaptive](adaptive.md)"
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Most experts one round swaps into the main GPU. [adaptive](adaptive.md)",
+    "category": "experts"
   },
   {
     "scope": "engine",
     "key": "peer-adapt-swaps",
     "type": "integer",
-    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Most experts one round swaps into the peer card."
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. Most experts one round swaps into the peer card.",
+    "category": "experts"
   },
   {
     "scope": "engine",
@@ -890,12 +903,221 @@
     "scope": "engine",
     "key": "mmap-experts",
     "type": "boolean",
-    "help": "Qwen3.8-Flash-Next, Qwen4-35B-A3B and Mistral 5 Nano. Use a file mapping instead of the RAM copy (Mistral 5 keeps VRAM homes pinned and backs off-card experts via mmap). The first rounds after a restart run slower while pages fault in, so drop them from benchmarks."
+    "help": "Qwen3.8-Flash-Next, Qwen4-35B-A3B and Mistral 5 Nano. Use a file mapping instead of the RAM copy (Mistral 5 keeps VRAM homes pinned and backs off-card experts via mmap). The first rounds after a restart run slower while pages fault in, so drop them from benchmarks.",
+    "category": "experts"
   },
   {
     "scope": "engine",
     "key": "resident-cpu-experts",
     "type": "boolean",
-    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. With `mmap-experts`: keep RAM-resident experts in ordinary RAM."
+    "help": "Qwen3.8-Flash-Next and Qwen4-35B-A3B. With `mmap-experts`: keep RAM-resident experts in ordinary RAM.",
+    "category": "experts"
+  },
+  {
+    "scope": "engine",
+    "key": "expert-profile-save",
+    "type": "string",
+    "help": "Qwen4-35B-A3B, Flash-Next and DeepSeek-V4.1. Save learned placement on exit and between requests for the next start. Qwen4 ranks resident experts first. DeepSeek counts decode lookups and reorders only experts of equal size in the same layer. On DeepSeek an explicit `--expert-profile` takes precedence over the saved file at startup. Use a separate path per engine and pack.",
+    "category": "experts"
+  },
+  {
+    "scope": "engine",
+    "key": "expert-profile-save-every",
+    "type": "number",
+    "help": "Minimum minutes between saves. A periodic save waits for the last active request to finish. Zero saves on exit only.",
+    "category": "experts"
+  },
+  {
+    "scope": "server",
+    "key": "host",
+    "type": "string",
+    "help": "Listen address. `0.0.0.0` serves the network; never without `api-key`.",
+    "category": "network"
+  },
+  {
+    "scope": "server",
+    "key": "web-port",
+    "type": "integer",
+    "help": "The page's own port. The page, its data, `/status` and the model controls listen on `web-host`/`web-port` and the client APIs (`/v1/*`, Anthropic, Kobold, `/metrics`) on `host`/`port`; each answers 404 for the other's routes, `/health` answers on both, and `api-key` guards both. Omitted: one port serves everything. [running](../running.md#the-page-on-its-own-port---web-port)",
+    "category": "network"
+  },
+  {
+    "scope": "server",
+    "key": "web-host",
+    "type": "string",
+    "help": "The page's listen address. Needs `web-port`.",
+    "category": "network"
+  },
+  {
+    "scope": "server",
+    "key": "open",
+    "type": "boolean",
+    "help": "Open the web page when ready.",
+    "category": "network"
+  },
+  {
+    "scope": "server",
+    "key": "allowed-host",
+    "type": "string",
+    "help": "Also answer to this `Host` name; `\"*\"` turns the check off.",
+    "category": "network"
+  },
+  {
+    "scope": "server",
+    "key": "cors-origin",
+    "type": "string",
+    "help": "Let web pages from this origin call `/v1/*`.",
+    "category": "network"
+  },
+  {
+    "scope": "server",
+    "key": "image-remote-only",
+    "type": "boolean",
+    "help": "Treat this machine's requests as remote too. [image sources](image-sources.md)",
+    "category": "network"
+  },
+  {
+    "scope": "server",
+    "key": "image-dir",
+    "type": "string",
+    "help": "Allow image files under this directory from other machines. [image sources](image-sources.md)",
+    "category": "network"
+  },
+  {
+    "scope": "server",
+    "key": "image-url-host",
+    "type": "string",
+    "help": "Allow `http(s)` image URLs on this host from other machines. [image sources](image-sources.md)",
+    "category": "network"
+  },
+  {
+    "scope": "server",
+    "key": "debug",
+    "type": "boolean",
+    "help": "One log line per request, and the raw model text.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "server",
+    "key": "totals-file",
+    "type": "string",
+    "help": "File that keeps the request and token counts across restarts. `none` or `off`: not kept. With no config file and no `totals-file`, the counts are not kept either.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "server",
+    "key": "totals-reset",
+    "type": "boolean",
+    "help": "Start the totals fresh: the current file moves to `.prev.json`.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "decode-timing",
+    "type": "boolean",
+    "help": "Qwen4: decode windows, host phases, adaptive swap bytes and the time to the first token by phase.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "draft-log",
+    "type": "string",
+    "help": "One line per verify window (width, accepted, time), and a `K` line each time prompt lookup skips the drafter launch (match, proposals, window).",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "profile",
+    "type": "boolean",
+    "help": "GPU stage times per request. Not for A/B timing.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "wait-stats",
+    "type": "boolean",
+    "help": "Host wait times in the decode loop.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "gap-warnings",
+    "type": "string",
+    "help": "A warning line per decode gap over N ms (default 50), naming its cause; `all` drops the per-slot limit; at most 1000 lines an hour, then one capped line. `basalt serve --debug` turns it on.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "trace-ring",
+    "type": "number",
+    "help": "Flight recorder: keeps the last S s of trace events in RAM (default 10, at most 60), dumped to a JSON file by `POST /v1/trace`; the dumps open in [ui.perfetto.dev](https://ui.perfetto.dev). `basalt serve --debug` turns it on.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "trace-gap-ms",
+    "type": "number",
+    "help": "A decode gap of MS ms or more dumps the flight recorder on its own too, at most once a minute.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "trace-dir",
+    "type": "string",
+    "help": "Where the trace dumps go (default `basalt-traces`).",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "diag-gpu-cut",
+    "type": "integer",
+    "help": "With `gpu-mode split`: the first layer of the second card, in place of the cut the shares make. One flag for every model.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "diag-gpu-same",
+    "type": "boolean",
+    "help": "Flash-Next with `gpu-mode split` and `--diag-gpu-cut L`: both stages of the split on GPU 0, the split's reference.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "diag-main-card-bits",
+    "type": "boolean",
+    "help": "Flash-Next: the other cards' stages run the main card's cuBLAS algorithms and plan by its SM count, so a peer's prompt stages and a split are bitwise against the main card (and `--diag-gpu-same`). A normal run lets each card use its own, which costs nothing and keeps the BF16 KLD level; the flag costs a little prefill speed.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "diag-fixed-experts",
+    "type": "boolean",
+    "help": "Flash-Next: a prompt's experts all run on the GPU and a window's verifiers see none in VRAM, so the CPU pool computes every window row; two placements of the same experts (a split and its `--diag-gpu-same` reference) then compute the same rows.",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "diag-tensor-link",
+    "type": "string",
+    "help": "With `gpu-mode tensor`: the link the two cards' all-reduces and logit hand-off use. `p2p` writes into the other card's memory (and fails if CUDA reports no peer access); `host` goes through pinned host memory, which every pair of cards has. For comparing the two on one box.",
+    "category": "diagnostics",
+    "choices": [
+      "host",
+      "p2p"
+    ]
+  },
+  {
+    "scope": "engine",
+    "key": "diag-tier-frozen",
+    "type": "boolean",
+    "help": "Expert tier: no bus fetches of missed experts and no promotions, so the tier's placement is not moved by those two paths after load (the start, SSD reads, prompt staging and, on some models, KV growth are separate). A repeatability knob for reproducing or bisecting a run, not a way to fit more or go faster. DeepSeek, ERNIE-5.5, Gemma 4, GLM-5.3-Flash, Hy4-flash and Mistral 5 read it; Flash-Next and Qwen4-35B-A3B do not (`--adapt-swaps 0` stops their swaps). Against `--reproducible`: [placement](placement.md).",
+    "category": "diagnostics"
+  },
+  {
+    "scope": "engine",
+    "key": "diag-drafter-gpu",
+    "type": "integer",
+    "help": "DeepSeek: the card the drafter runs on.",
+    "category": "diagnostics"
   }
 ]

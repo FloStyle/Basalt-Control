@@ -7,12 +7,16 @@ use std::{
     path::{Path, PathBuf},
     thread,
 };
+mod adapters;
 mod advanced;
 mod app;
 mod export_config;
 mod metrics;
+mod network;
 mod process;
 mod settings;
+mod upstream;
+mod upstream_ui;
 use app::*;
 mod desktop;
 mod fields;

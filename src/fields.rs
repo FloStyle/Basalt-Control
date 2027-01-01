@@ -14,32 +14,32 @@ const SETTINGS: &[Setting] = &[
         key: "maxContext",
         title: ["Context window", "Fenêtre de contexte"],
         help: [
-            "Maximum tokens for the conversation and reply. Use 256 K for speed or 512 K for large documents. Memory grows with the text actually read.",
-            "Nombre maximal de tokens pour la conversation et sa réponse. 256 K favorise la vitesse. Choisissez 512 K pour de très grands documents. La mémoire utilisée augmente avec le texte réellement lu.",
+            "Maximum tokens for the conversation and reply. Longer contexts use more memory as they fill. Check the model’s native limit before using 512 K.",
+            "Nombre maximal de tokens pour la conversation et sa réponse. La mémoire utilisée augmente avec le texte lu. Vérifiez la limite native du modèle avant de choisir 512 K.",
         ],
     },
     Setting {
         key: "kv",
         title: ["Cache format", "Format du cache"],
         help: [
-            "NVFP4 reduces memory use. INT8 keeps more precision. K8V4 is incompatible with the control vector.",
-            "Le cache KV conserve les informations nécessaires pour relire le contexte. NVFP4 réduit la mémoire utilisée. INT8 conserve plus de précision. K8V4 est incompatible avec le vecteur de contrôle.",
+            "Supported formats vary by model. NVFP4 saves memory, while INT8 preserves more precision. K8V4 is incompatible with the control vector.",
+            "Les formats de cache KV dépendent du modèle. NVFP4 réduit la mémoire utilisée. INT8 conserve plus de précision. K8V4 est incompatible avec le vecteur de contrôle.",
         ],
     },
     Setting {
         key: "drafter",
         title: ["Qwen4 drafter", "Prédicteur Qwen4"],
         help: [
-            "MTP uses the model’s own prediction module. DFlash2 uses a separate drafter in the bundle. The main model verifies proposals. Profiles were tested with MTP.",
-            "MTP anticipe les prochains tokens avec le module du modèle. DFlash2 utilise un prédicteur distinct inclus dans le bundle. Le modèle principal vérifie les propositions. Nos profils ont été testés avec MTP.",
+            "This global setting only affects Qwen4-35B-A3B. MTP uses its own prediction module. DFlash2 uses a separate drafter in the bundle. The main model verifies proposals. Profiles were tested with MTP.",
+            "Ce réglage global ne concerne que Qwen4-35B-A3B. MTP utilise le module du modèle. DFlash2 utilise un prédicteur distinct inclus dans le bundle. Le modèle principal vérifie les propositions. Nos profils ont été testés avec MTP.",
         ],
     },
     Setting {
         key: "spec",
         title: ["Draft tokens", "Jetons proposés"],
         help: [
-            "Tokens proposed per step. We tested 8. Zero disables speculation. Higher values may reduce throughput.",
-            "Nombre de tokens proposés ensemble pour accélérer la génération. 8 est le réglage testé. 0 désactive le décodage spéculatif. Un nombre supérieur ne garantit pas un meilleur débit.",
+            "Maximum tokens proposed per step. Use 0 to disable drafting. Qwen4 profiles use 8. The supported window depends on the model and drafter, and larger windows can use more memory.",
+            "Nombre maximal de jetons proposés par étape. 0 désactive la spéculation. Les profils Qwen4 utilisent 8. La limite dépend du modèle et du prédicteur. Une fenêtre plus grande peut utiliser plus de mémoire.",
         ],
     },
     Setting {
@@ -116,15 +116,15 @@ const SETTINGS: &[Setting] = &[
     },
     Setting {
         key: "useControlVector",
-        title: ["Control vector", "Vecteur de contrôle"],
+        title: ["Qwen4 control vector", "Vecteur de contrôle Qwen4"],
         help: [
-            "Apply the selected GGUF vector to layers 1 to 39 of compatible Qwen4 models. This affects replies. Turn off for the original model behavior.",
-            "Applique le vecteur GGUF choisi aux couches 1 à 39 des modèles Qwen4 compatibles. Ce réglage influence les réponses. Désactivez-le pour utiliser le comportement du modèle seul.",
+            "Applies a projection vector to layers 1–39 of Qwen4-35B-A3B only. For other models, configure a compatible vector in Adapters.",
+            "Applique le vecteur en projection aux couches 1 à 39 de Qwen4-35B-A3B uniquement. Pour un autre modèle, choisissez un vecteur compatible dans Adaptateurs.",
         ],
     },
     Setting {
         key: "controlVectorFile",
-        title: ["Vector file", "Fichier du vecteur"],
+        title: ["Qwen4 vector file", "Fichier du vecteur Qwen4"],
         help: [
             "Full path to the projection vector GGUF, separate from the .basalt model.",
             "Chemin complet du vecteur GGUF utilisé en mode projection. Ce fichier est distinct du modèle .basalt.",
@@ -145,8 +145,8 @@ fn choice_help(key: &str, en: bool) -> &'static str {
         ),
         "k8v5" => tr(
             en,
-            "8-bit keys and 5-bit values. Less compression than NVFP4 for UD.",
-            "Clés sur 8 bits et valeurs sur 5 bits. Une alternative moins compressée que NVFP4 pour le bundle UD.",
+            "Experimental 8-bit keys and 5-bit values. Requires one GPU and cannot be combined with kv-resident.",
+            "Clés sur 8 bits et valeurs sur 5 bits. Format expérimental sur un seul GPU, incompatible avec kv-resident.",
         ),
         "k8v4" => tr(
             en,
@@ -157,6 +157,26 @@ fn choice_help(key: &str, en: bool) -> &'static str {
             en,
             "High precision and high memory use. Reduce context and check GPU capacity.",
             "Cache haute précision, très gourmand en mémoire. Réduisez le contexte et vérifiez la capacité de la carte.",
+        ),
+        "fp8" => tr(
+            en,
+            "Compressed KV cache for compatible models such as DeepSeek. Requires an engine built for that model. Unsupported by Qwen4 and Flash-Next.",
+            "Cache KV compressé pour les modèles compatibles comme DeepSeek. Nécessite un moteur compilé pour le modèle. Incompatible avec Qwen4 et Flash-Next.",
+        ),
+        "zha" => tr(
+            en,
+            "Experimental hierarchical attention for compatible Inkling 2 Mini and Muse Glimmer builds. Requires one GPU, one slot and zero draft tokens. Uses host RAM.",
+            "Attention hiérarchique expérimentale pour les moteurs compatibles Inkling 2 Mini et Muse Glimmer. Exige un seul GPU, un seul slot et zéro jeton proposé. Utilise la RAM.",
+        ),
+        "f32" => tr(
+            en,
+            "Full precision for the sparse latent cache on Hy4-flash. Requires an engine built for Hy4-flash and more memory than FP16.",
+            "Pleine précision du cache latent clairsemé de Hy4-flash. Exige un moteur compilé pour Hy4-flash et plus de mémoire que FP16.",
+        ),
+        "gpu" => tr(
+            en,
+            "Run a separate vision process on the selected GPU. This uses some of its expert cache. Requires a vision projector.",
+            "Exécute un processus de vision sur le GPU choisi. Il utilise une partie du cache des experts. Nécessite un projecteur de vision.",
         ),
         "cpu" => tr(
             en,
@@ -259,6 +279,46 @@ static HELP: LazyLock<[Value; 2]> = LazyLock::new(|| {
         serde_json::from_str(include_str!("aide.json")).unwrap(),
     ]
 });
+
+// Categories affect presentation only. Values always retain their original config scope.
+const CATEGORIES: [&str; 6] = [
+    "model",
+    "engine",
+    "server",
+    "experts",
+    "diagnostics",
+    "network",
+];
+const ADAPTERS: usize = CATEGORIES.len() + 2;
+fn category_tips(en: bool) -> [&'static str; 4] {
+    [
+        tr(
+            en,
+            "Expert placement, RAM, VRAM and SSD access.",
+            "Placement des experts et accès à la RAM, à la VRAM et au SSD.",
+        ),
+        tr(
+            en,
+            "Optional profiling and logs. Debug traces may contain requests and responses.",
+            "Profilage et journaux facultatifs. Les traces peuvent contenir les requêtes et réponses.",
+        ),
+        tr(
+            en,
+            "Access rules and API options. Separate list entries with a semicolon.",
+            "Règles d’accès et options de l’API. Séparez les entrées par un point-virgule.",
+        ),
+        tr(
+            en,
+            "Per-model aliases, adapters and overrides. Check compatibility with your model.",
+            "Alias, adaptateurs et réglages par modèle. Vérifiez la compatibilité avec votre modèle.",
+        ),
+    ]
+}
+fn category(rule: &Value) -> &str {
+    rule["category"]
+        .as_str()
+        .unwrap_or_else(|| rule["scope"].as_str().unwrap_or_default())
+}
 
 #[derive(Default)]
 pub struct Fields {
@@ -415,7 +475,12 @@ impl Fields {
         help: &str,
     ) {
         let (mut raw, valid) = self.buffers.remove(key).unwrap_or_else(|| (text(v), true));
-        let hint = if kind == "json" {
+        let hint = if matches!(
+            key,
+            "allowed-host" | "cors-origin" | "image-dir" | "image-url-host"
+        ) {
+            tr(en, "Separate entries with ;", "Séparez les entrées par ;")
+        } else if kind == "json" {
             tr(en, "Number, true or false", "Nombre, true ou false")
         } else if general {
             ""
@@ -460,6 +525,13 @@ impl Fields {
                 .to_ascii_lowercase()
                 .starts_with("qwen4-35b-a3b")
         });
+        let other_family = key == "kv"
+            && d["models"].as_array().into_iter().flatten().any(|m| {
+                let file = m.as_str().unwrap_or("").to_ascii_lowercase();
+                !file.starts_with("qwen4-")
+                    && !file.starts_with("qwen3.8-")
+                    && !file.starts_with("qwen3.6-")
+            });
         let enabled = match key {
             "residentBudgetGib" => d["residentExperts"] == true,
             "drafter" | "useControlVector" => qwen,
@@ -517,15 +589,27 @@ impl Fields {
         match key {
             "kv" | "drafter" | "vision" => {
                 let options: &[&str] = match key {
+                    "kv" if other_family || matches!(v.as_str(), Some("fp8" | "zha" | "f32")) => {
+                        &["int8", "k8v5", "k8v4", "nvfp4", "fp16", "fp8", "zha", "f32"]
+                    }
                     "kv" => &["int8", "k8v5", "k8v4", "nvfp4", "fp16"],
                     "drafter" => &["auto", "mtp", "dflash2", "dmtp"],
-                    _ => &["dynamic", "cpu", "off"],
+                    _ => &["dynamic", "cpu", "gpu", "off"],
                 };
+                let mut gpu = (key == "vision")
+                    .then(|| v.as_str()?.parse::<u32>().ok())
+                    .flatten();
                 let options: Vec<_> = options
                     .iter()
                     .copied()
                     .filter(|&opt| {
-                        advanced || !matches!(opt, "k8v4" | "fp16" | "dmtp" | "cpu") || *v == opt
+                        advanced
+                            || !matches!(
+                                opt,
+                                "k8v4" | "fp16" | "dmtp" | "cpu" | "gpu" | "fp8" | "zha" | "f32"
+                            )
+                            || *v == opt
+                            || (opt == "gpu" && gpu.is_some())
                     })
                     .collect();
                 let mut n = options.len();
@@ -537,11 +621,34 @@ impl Fields {
                         "dflash2" => "DFlash2".to_owned(),
                         _ => opt.to_uppercase(),
                     };
-                    let width = ((ui.available_width() + 6.) / (n as f32) - 6.).round();
-                    if choice(ui, &caption, *v == opt, width, false, choice_help(opt, en)) {
-                        *v = json!(opt)
+                    let reserve = if gpu.is_some() { 58. } else { 0. };
+                    let width = ((ui.available_width() + 6. - reserve) / (n as f32) - 6.)
+                        .round()
+                        .max(28.);
+                    let active = *v == opt || (opt == "gpu" && gpu.is_some());
+                    if choice(ui, &caption, active, width, false, choice_help(opt, en)) && !active {
+                        if opt == "gpu" {
+                            *v = json!("0")
+                        } else {
+                            *v = json!(opt);
+                            gpu = None
+                        }
                     }
                     n -= 1;
+                }
+                if let Some(mut number) = gpu {
+                    let r = ui.add_sized([52., 28.], egui::DragValue::new(&mut number).speed(0.1));
+                    tooltip(
+                        &r,
+                        tr(
+                            en,
+                            "GPU number from nvidia-smi, starting at 0. Drag or click to type.",
+                            "Numéro du GPU selon nvidia-smi, à partir de 0. Faites glisser ou cliquez pour saisir.",
+                        ),
+                    );
+                    if r.changed() {
+                        *v = json!(number.to_string())
+                    }
                 }
             }
             "residentExperts" | "useControlVector" => {
@@ -795,10 +902,31 @@ impl Fields {
         }
         let lang = usize::from(!en);
         let scopes = if en {
-            ["All", "General", "Model", "Engine", "Server"]
+            [
+                "All",
+                "General",
+                "Model",
+                "Engine",
+                "Server",
+                "Experts",
+                "Diagnostics",
+                "Network",
+                "Adapters",
+            ]
         } else {
-            ["Tout", "Général", "Modèle", "Moteur", "Serveur"]
+            [
+                "Tout",
+                "Général",
+                "Modèle",
+                "Moteur",
+                "Serveur",
+                "Experts",
+                "Diagnostics",
+                "Réseau",
+                "Adaptateurs",
+            ]
         };
+        let mut adapter_count = 0;
         let mut general = Vec::new();
         let mut extras = Vec::new();
         let mut scan = false;
@@ -835,12 +963,33 @@ impl Fields {
                     "Afficher les réglages modifiés et les options définies",
                 ));
             });
+            // Direct access to the four specialist groups. Click the active group to return to All.
+            ui.horizontal(|ui| {
+                let width = ((ui.available_width() - 24.) / 4.).floor();
+                let tips = category_tips(en);
+                for (offset, tip) in tips.into_iter().enumerate() {
+                    let index = 5 + offset;
+                    let active = self.scope == index;
+                    if choice(ui, scopes[index], active, width, false, tip) {
+                        self.scope = if active { 0 } else { index };
+                    }
+                }
+            });
             let query = plain(self.query.trim());
+            if self.scope == 0 || self.scope == ADAPTERS {
+                adapter_count = crate::adapters::count(draft, &query, self.custom);
+            }
             let matches = |key: &str, label: &str, help: &str| {
                 query.is_empty() || plain(&format!("{key} {label} {help}")).contains(&query)
             };
-            if self.scope < 2 {
+            if matches!(self.scope, 0 | 1 | 5 | 7) {
                 for (index, setting) in SETTINGS.iter().enumerate().skip(6) {
+                    if self.scope == 5 && setting.key != "residentExperts" {
+                        continue;
+                    }
+                    if self.scope == 7 && !matches!(setting.key, "port" | "apiKeyFile") {
+                        continue;
+                    }
                     let key = setting.key;
                     if self.custom
                         && self.initial[key] == draft[key]
@@ -853,11 +1002,12 @@ impl Fields {
                     }
                 }
             }
-            for (i, scope) in ["model", "engine", "server"].into_iter().enumerate() {
+            for (i, group) in CATEGORIES.into_iter().enumerate() {
                 if self.scope != 0 && self.scope != i + 2 {
                     continue;
                 }
-                for rule in RULES.iter().filter(|r| r["scope"] == scope) {
+                for rule in RULES.iter().filter(|r| category(r) == group) {
+                    let scope = rule["scope"].as_str().unwrap();
                     let key = rule["key"].as_str().unwrap();
                     if self.custom
                         && draft["extra"][scope][key].is_null()
@@ -876,7 +1026,7 @@ impl Fields {
                     }
                 }
             }
-            let count = general.len() + extras.len();
+            let count = general.len() + extras.len() + adapter_count;
             ui.spacing_mut().interact_size.y = 26.;
             ui.horizontal(|ui| {
                 ui.label(
@@ -888,17 +1038,20 @@ impl Fields {
                     .size(12.)
                     .color(Color::from_gray(183)),
                 );
-                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
- let response=ui.button(bold(tr(en,"Check configuration","Vérifier la configuration")).size(12.));
- let tip=tr(en,
- "Validate with Basalt without saving or starting the server.",
- "Vérifie la configuration avec Basalt, sans enregistrer ni démarrer le serveur.");
- tooltip(&response,tip);
- check=response.clicked();
- });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let caption = tr(en, "Check configuration", "Vérifier la configuration");
+                    let response = ui.button(bold(caption).size(12.));
+                    let tip = tr(
+                        en,
+                        "Check without saving or starting the server.",
+                        "Vérifier sans enregistrer ni démarrer le serveur.",
+                    );
+                    tooltip(&response, tip);
+                    check = response.clicked();
+                });
             });
         });
-        if general.is_empty() && extras.is_empty() {
+        if general.is_empty() && extras.is_empty() && adapter_count == 0 && self.scope != ADAPTERS {
             tile().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.weak(tr(en, "No matching settings", "Aucun réglage trouvé"));
@@ -946,7 +1099,11 @@ impl Fields {
                 }
             });
         }
-        for i in 0..3 {
+        if adapter_count > 0 || self.scope == ADAPTERS {
+            let query = plain(self.query.trim());
+            crate::adapters::show(ui, draft, en, &query, self.custom);
+        }
+        for i in 0..CATEGORIES.len() {
             if !extras.iter().any(|entry| entry.0 == i) {
                 continue;
             }
@@ -955,6 +1112,13 @@ impl Fields {
                 ui.set_min_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 0.;
                 title(ui, scopes[i + 2]);
+                if CATEGORIES[i]=="diagnostics"{
+                    ui.weak(tr(
+                        en,
+                        "Debug logs may include requests and responses. Profiling can affect timing.",
+                        "Les traces peuvent contenir les requêtes et réponses. Le profilage peut affecter les mesures.",
+                    ));
+                }
                 ui.add_space(4.);
                 for &(_, rule, key, name, tip) in extras.iter().filter(|entry| entry.0 == i) {
                     self.extra(ui, draft, rule, key, name, tip, en);
@@ -970,6 +1134,7 @@ mod tests {
     #[test]
     fn catalog_has_native_controls_and_help() {
         for rule in RULES.iter() {
+            assert!(CATEGORIES.contains(&category(rule)), "{rule}");
             let key = rule["key"].as_str().unwrap();
             for language in HELP.iter() {
                 assert!(
@@ -1007,6 +1172,31 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn specialist_filters_leave_overrides_untouched() {
+        let ctx = egui::Context::default();
+        crate::desktop::theme(&ctx);
+        let initial = crate::settings::defaults();
+        let mut draft = initial.clone();
+        let mut mode = true;
+        for scope in 5..=ADAPTERS {
+            let mut fields = Fields {
+                scope,
+                ..Default::default()
+            };
+            let _ = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.set_width(555.);
+                    assert_eq!(
+                        fields.show(ui, &mut draft, true, &mut mode, false),
+                        (false, false)
+                    );
+                });
+            });
+            assert_eq!(initial, draft);
+        }
+    }
+
     #[test]
     fn editor_values() {
         assert_eq!(parse("0,25", "number"), Some(json!(0.25)));

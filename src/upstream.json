@@ -1,0 +1,374 @@
+{
+  "mock-engine": [
+    "Simulated engine",
+    "Client tests only. Serve scripted answers without loading model weights.",
+    "Moteur simulé",
+    "Tests clients uniquement. Renvoie des réponses programmées sans charger les poids du modèle."
+  ],
+  "script": [
+    "Simulated replies",
+    "With mock-engine, return these replies in order and repeat the last one.",
+    "Réponses simulées",
+    "Avec mock-engine, renvoie ces réponses dans l’ordre puis répète la dernière."
+  ],
+  "port": [
+    "API port",
+    "TCP port for the API. The web console shares this port unless web-port is set.",
+    "Port de l’API",
+    "Port TCP de l’API. La console web partage ce port sauf si web-port est défini."
+  ],
+  "listen-fd": [
+    "Inherited TCP socket",
+    "Linux only. Use an existing listening socket in place of binding host and port. Unavailable on Windows.",
+    "Socket TCP hérité",
+    "Linux uniquement. Utilise un socket déjà en écoute au lieu d’ouvrir une adresse et un port. Indisponible sous Windows."
+  ],
+  "tokenizer": [
+    "Mock tokenizer",
+    "Client tests only. Choose the tokenizer used to count tokens in simulated engine requests.",
+    "Tokeniseur de test",
+    "Tests clients uniquement. Choisit le tokeniseur utilisé pour compter les jetons des requêtes simulées."
+  ],
+  "tokens": [
+    "Prompt token IDs",
+    "CLI only. Pass token IDs directly for one-shot generation.",
+    "Identifiants des jetons d’entrée",
+    "Ligne de commande uniquement. Fournit directement les identifiants des jetons pour une génération ponctuelle."
+  ],
+  "tokens-file": [
+    "Prompt token file",
+    "CLI only. Read pre-tokenized input from a file, with IDs separated by commas or whitespace.",
+    "Fichier de jetons d’entrée",
+    "Ligne de commande uniquement. Lit les identifiants des jetons dans un fichier, séparés par des virgules ou des espaces."
+  ],
+  "ple-delay-us": [
+    "Simulated n-gram delay",
+    "Fault injection for the Qwen4 and Flash-Next engine. Adds a minimum delay in microseconds to n-gram reads and slows inference.",
+    "Latence simulée des n-grammes",
+    "Test de panne du moteur Qwen4 et Flash-Next. Impose un délai minimal en microsecondes à chaque lecture de n-gramme et ralentit l’inférence."
+  ],
+  "kv": [
+    "KV cache format",
+    "Select a cache encoding supported by the model. Smaller formats save memory but can alter precision. Supported values depend on the pack and GPU layout.",
+    "Format du cache KV",
+    "Choisit un format compatible avec le modèle. Une compression accrue économise de la mémoire et peut réduire la précision. Les formats dépendent du modèle et des GPU."
+  ],
+  "serve": [
+    "Resident engine mode",
+    "Internal server mode. Keep the engine loaded and accept requests on standard input. Basalt manages this during server startup.",
+    "Mode moteur résident",
+    "Mode interne du serveur. Garde le moteur chargé et accepte les requêtes sur l’entrée standard. Basalt gère ce mode au lancement du serveur."
+  ],
+  "exp": [
+    "Experimental switches",
+    "Qwen4 and Flash-Next diagnostic switches written as comma-separated name=value pairs. Available names and behavior can change between builds.",
+    "Options expérimentales",
+    "Options de diagnostic Qwen4 et Flash-Next au format nom=valeur, séparées par des virgules. Les noms et les effets peuvent changer selon la version."
+  ],
+  "gpu-plan": [
+    "GPU placement plan",
+    "CLI planning only. Print the proposed GPU and RAM placement as JSON, then exit without serving requests.",
+    "Plan de placement GPU",
+    "Planification en ligne de commande uniquement. Affiche la répartition prévue entre GPU et RAM au format JSON, puis quitte sans traiter de requêtes."
+  ],
+  "plan-reclaim-mib": [
+    "Reclaimable VRAM",
+    "CLI planning only, with gpu-plan. Count memory that a replaced process would release, in MiB per GPU. This does not free memory.",
+    "VRAM récupérable",
+    "Planification en ligne de commande avec gpu-plan uniquement. Compte les Mio que le processus remplacé libérerait sur chaque GPU. Ne libère aucune mémoire."
+  ],
+  "max-context": [
+    "Context window",
+    "Maximum number of tokens in each slot, including the prompt and answer. Longer sequences require more KV cache memory.",
+    "Fenêtre de contexte",
+    "Nombre maximal de jetons par session, entrée et réponse comprises. Les longues séquences augmentent la mémoire occupée par le cache KV."
+  ],
+  "dump-residual": [
+    "Residual dump",
+    "CLI only, Qwen4 and Flash-Next. Write the final residual as FP32 data to isolate output head discrepancies.",
+    "Export du résidu final",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Écrit le résidu final en FP32 pour analyser les écarts de la tête de sortie."
+  ],
+  "dump-routing": [
+    "Expert routing dump",
+    "CLI only, Qwen4 and Flash-Next. Write routed expert IDs and weights for each layer and input position.",
+    "Export du routage des experts",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Écrit les identifiants et les poids des experts choisis par couche et par position."
+  ],
+  "no-prompt-skip": [
+    "Full prompt computation",
+    "DeepSeek only. Compute every prompt row through every required layer. Slower, with the same intended arithmetic.",
+    "Calcul intégral du contexte",
+    "DeepSeek uniquement. Traite chaque ligne du contexte dans toutes les couches requises. Le calcul prend plus de temps pour les mêmes opérations mathématiques."
+  ],
+  "prompt-tight-staging": [
+    "Low-memory prompt staging",
+    "Mistral 5 only. On one GPU with limited staging space, try chunked prefill using slices of MXFP4 experts. Requires more than 64 experts of a layer off the card.",
+    "Lecture du contexte en mémoire réduite",
+    "Mistral 5 uniquement. Sur un seul GPU, essaie de lire le contexte par blocs avec des lots d’experts MXFP4. Nécessite plus de 64 experts d’une couche hors de la carte."
+  ],
+  "prompt-replay": [
+    "Partial prompt replay",
+    "DeepSeek only. Restrict layers 20–39 to the end of the prompt. This optimization changes generated output.",
+    "Relecture partielle du contexte",
+    "DeepSeek uniquement. Limite les couches 20 à 39 à la fin du contexte. Cette optimisation modifie les réponses générées."
+  ],
+  "short-text-guard": [
+    "Short reply guard",
+    "DeepSeek-V4.1-Flash-1214 only. Changes expert selection for sequences of up to 128 tokens to reduce repetition or abrupt endings. Output changes.",
+    "Protection des réponses courtes",
+    "DeepSeek-V4.1-Flash-1214 uniquement. Modifie le choix des experts sur les séquences de 128 jetons ou moins afin de limiter les répétitions ou les coupures. Les réponses changent."
+  ],
+  "checkpoint-pool-mib": [
+    "Checkpoint pool",
+    "Pinned RAM budget in MiB shared by session checkpoints. A larger pool can avoid recomputation but leaves less RAM for other work.",
+    "Réserve de points de reprise",
+    "Budget de RAM verrouillée en Mio partagé par les points de reprise. Une réserve plus grande évite certains recalculs mais laisse moins de mémoire aux autres tâches."
+  ],
+  "conversation-cache-disk-mib": [
+    "Disk conversation cache",
+    "Disk budget in MiB for inactive conversations. Cached state can contain private information. Use a protected storage location.",
+    "Cache disque des conversations",
+    "Budget disque en Mio pour les conversations inactives. L’état enregistré peut contenir des informations privées. Utilisez un emplacement protégé."
+  ],
+  "late-edit-checkpoint": [
+    "Late edit checkpoint",
+    "Mistral 5 Nano and Muse Glimmer only. Keep an earlier checkpoint for edits near the end. Requires one slot, a spare checkpoint and no RAM or disk conversation cache. Model-specific constraints also apply.",
+    "Reprise des corrections tardives",
+    "Mistral 5 Nano et Muse Glimmer uniquement. Conserve une étape antérieure pour les modifications en fin de texte. Nécessite une session, un point libre et aucun cache de conversation en RAM ou sur disque. Conditions supplémentaires selon le modèle."
+  ],
+  "spec": [
+    "Speculative window",
+    "Maximum number of tokens to verify together. Zero or one disables speculation. Limits depend on the model and drafter.",
+    "Fenêtre de spéculation",
+    "Nombre maximal de jetons vérifiés ensemble. Les valeurs 0 ou 1 désactivent la spéculation. Les limites dépendent du modèle et du prédicteur."
+  ],
+  "drafter": [
+    "Draft model",
+    "On Qwen4-35B-A3B packs with both predictors, select MTP, DFlash 2 or hybrid DMTP. DMTP is incompatible with a layer split or tensor mode.",
+    "Prédicteur de jetons",
+    "Sur les modèles Qwen4-35B-A3B avec deux prédicteurs, choisit MTP, DFlash 2 ou le mode hybride DMTP. DMTP est incompatible avec la séparation des couches et le mode tensor."
+  ],
+  "draft-experts": [
+    "Draft experts per stage",
+    "DeepSeek and ERNIE-5.5-Flash only. Controls experts per drafter stage. Zero keeps all 128 on DeepSeek and caches none on ERNIE.",
+    "Experts par étape de prédiction",
+    "DeepSeek et ERNIE-5.5-Flash uniquement. Définit le nombre d’experts par étape du prédicteur. La valeur 0 conserve les 128 experts sur DeepSeek et désactive leur cache sur ERNIE."
+  ],
+  "ablate": [
+    "Direction projection file",
+    "Muse Glimmer 1.5 only. Load a compatible safetensors file of projection directions and strengths. Changes model behavior. Flash-Next and Qwen4 use a projection adapter instead.",
+    "Fichier de directions à projeter",
+    "Muse Glimmer 1.5 uniquement. Charge un fichier safetensors de directions et d’intensités de projection. Modifie le comportement du modèle. Flash-Next et Qwen4 utilisent un adaptateur en mode projection."
+  ],
+  "dump-mixed": [
+    "Post-attention dump",
+    "CLI only, Qwen4 and Flash-Next. Write the residual after attention in FP32 for numerical comparisons.",
+    "Export après attention",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Écrit le résidu après attention en FP32 pour les comparaisons numériques."
+  ],
+  "dump-final-r": [
+    "MTP input dump",
+    "CLI only, Qwen4 and Flash-Next. Append the last layer’s FP32 residual for each position to examine the MTP input. The file may grow quickly.",
+    "Export de l’entrée MTP",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Ajoute au fichier le résidu FP32 de la dernière couche à chaque position pour examiner l’entrée MTP. Le fichier peut grossir rapidement."
+  ],
+  "stage-timing": [
+    "Stage timing",
+    "CLI only, Qwen4 and Flash-Next. Estimate each stage’s share from kernel counts. Requires no-capture.",
+    "Chronométrage par étape",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Estime la part de chaque étape selon le nombre de noyaux exécutés. Nécessite no-capture."
+  ],
+  "graph-only": [
+    "Graph timing",
+    "CLI only, Qwen4 and Flash-Next. Measure only the precomputation graphs of each layer. This is a partial benchmark.",
+    "Chronométrage des graphes",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Mesure uniquement les graphes de précalcul de chaque couche. Ce test ne couvre qu’une partie du traitement."
+  ],
+  "gpu-only-full": [
+    "GPU-only benchmark",
+    "CLI only, Qwen4 and Flash-Next. Replay all graphs and the output head without the CPU expert pool. Incompatible with split mode.",
+    "Mesure GPU seul",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Rejoue tous les graphes et la tête de sortie sans les experts CPU. Incompatible avec le mode split."
+  ],
+  "stats": [
+    "Token timing statistics",
+    "CLI only, Qwen4 and Flash-Next. Report elapsed time per token, host phases and expert pool timing. Use decode-timing for server requests.",
+    "Statistiques par jeton",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Mesure la durée par jeton, les phases CPU et le traitement des experts. En mode serveur, utilisez decode-timing."
+  ],
+  "force-zero-doorbell": [
+    "Scheduling fault test",
+    "Qwen4 and Flash-Next server test only. Intentionally produces incorrect output on a card that cannot hold every expert. Unsuitable for inference.",
+    "Test de panne de planification",
+    "Test serveur Qwen4 et Flash-Next uniquement. Produit volontairement des résultats incorrects si la carte ne peut pas contenir tous les experts. Incompatible avec une inférence normale."
+  ],
+  "ppl-base": [
+    "Perplexity reference",
+    "Reference data file for engine perplexity requests and comparisons with a baseline model.",
+    "Référence de perplexité",
+    "Fichier de référence pour les requêtes de perplexité du moteur et la comparaison avec un modèle de référence."
+  ],
+  "ppl-out": [
+    "Score output file",
+    "File for row-level results of engine perplexity and scoring requests. Output may contain sensitive evaluation data.",
+    "Fichier des scores",
+    "Fichier des résultats par ligne des requêtes de perplexité et de notation. Les résultats peuvent contenir des données d’évaluation confidentielles."
+  ],
+  "gpu-stages": [
+    "GPU stage benchmark",
+    "CLI only, Qwen4 and Flash-Next. Time each layer’s three graphs, print results and exit. Incompatible with split mode.",
+    "Mesure des étapes GPU",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Chronomètre les trois graphes de chaque couche, affiche les résultats puis quitte. Incompatible avec le mode split."
+  ],
+  "vram-reserve-mib": [
+    "VRAM reserve",
+    "MiB kept free on the main GPU for graphs, temporary buffers and the output head. Increasing this leaves less space for experts.",
+    "Réserve de VRAM",
+    "Mio laissés libres sur le GPU principal pour les graphes, les tampons temporaires et la tête de sortie. Une réserve plus grande laisse moins de place aux experts."
+  ],
+  "shared-expert-arena": [
+    "Shared expert storage",
+    "Unsupported on Windows. On supported systems, Qwen4 and Flash-Next processes can share a file backing resident experts. Changing the model requires a new file.",
+    "Stockage partagé des experts",
+    "Indisponible sous Windows. Sur les systèmes compatibles, les processus Qwen4 et Flash-Next partagent un fichier pour les experts résidents. Un changement de modèle exige un nouveau fichier."
+  ],
+  "resident-experts": [
+    "Resident experts",
+    "Qwen4 and Flash-Next. Keep experts outside VRAM in pinned host RAM. The engine can fall back to a mapped file if RAM is insufficient.",
+    "Experts résidents",
+    "Qwen4 et Flash-Next. Garde les experts hors VRAM dans de la RAM verrouillée. Si la mémoire manque, le moteur peut utiliser un fichier mappé."
+  ],
+  "resident-budget-gib": [
+    "Expert RAM budget",
+    "Maximum GiB of RAM assigned to experts, prioritizing those used most often.",
+    "Budget RAM des experts",
+    "Quantité maximale de RAM en Gio attribuée aux experts, en privilégiant ceux utilisés le plus souvent."
+  ],
+  "diag-batch-check": [
+    "Batch consistency check",
+    "CLI only. Compare isolated and batched session results bit for bit from a fresh start. Requires at least two sessions.",
+    "Vérification du traitement par lot",
+    "Ligne de commande uniquement. Compare bit à bit les résultats de sessions séparées et groupées après un démarrage à neuf. Nécessite au moins deux sessions."
+  ],
+  "diag-dump": [
+    "Draft block dump",
+    "CLI only, DeepSeek and Inkling 2 Mini. Write drafter block data to a directory for inspection.",
+    "Export des blocs du prédicteur",
+    "Ligne de commande uniquement, DeepSeek et Inkling 2 Mini. Écrit les données des blocs du prédicteur dans un dossier pour analyse."
+  ],
+  "diag-gpu-check": [
+    "Multi-GPU consistency check",
+    "CLI only. Compare greedy decoding on at least two GPUs using a token file, a generation length and a reference or output trace.",
+    "Vérification multi-GPU",
+    "Ligne de commande uniquement. Compare le décodage glouton sur au moins deux GPU à partir d’un fichier de jetons, d’une longueur de génération et d’une trace de référence ou de sortie."
+  ],
+  "diag-gpu-ref": [
+    "GPU reference trace",
+    "CLI only, with diag-gpu-check. Read a reference trace and replay its token choices to compare model outputs at each step.",
+    "Trace GPU de référence",
+    "Ligne de commande uniquement avec diag-gpu-check. Lit une trace de référence et rejoue ses choix de jetons pour comparer les sorties à chaque étape."
+  ],
+  "diag-gpu-trace": [
+    "GPU trace output",
+    "CLI only, with diag-gpu-check. Save per-step output scores for a later multi-GPU comparison. Trace files may be large.",
+    "Enregistrement de la trace GPU",
+    "Ligne de commande uniquement avec diag-gpu-check. Enregistre les scores par étape pour une comparaison multi-GPU ultérieure. Les traces peuvent être volumineuses."
+  ],
+  "diag-logits": [
+    "Raw score dump",
+    "CLI only. Write FP32 logits per decoded row. Multi-row dumps require drafting to be disabled and can consume substantial disk space.",
+    "Export des scores bruts",
+    "Ligne de commande uniquement. Écrit les logits FP32 de chaque ligne décodée. L’export de plusieurs lignes exige de désactiver la prédiction et peut occuper beaucoup d’espace."
+  ],
+  "diag-rows": [
+    "Prompt rows per window",
+    "CLI only, Hy4-Flash and ERNIE-5.5-Flash. Force prefill windows of exactly the specified number of rows for comparisons.",
+    "Lignes par fenêtre d’entrée",
+    "Ligne de commande uniquement, Hy4-Flash et ERNIE-5.5-Flash. Impose le nombre exact de lignes par fenêtre de lecture pour les comparaisons."
+  ],
+  "diag-serial-prompt": [
+    "Serial prompt processing",
+    "CLI only. Process the prompt one token at a time through the decoding path for numerical comparisons.",
+    "Lecture séquentielle du contexte",
+    "Ligne de commande uniquement. Traite le contexte jeton par jeton avec le chemin de décodage pour les comparaisons numériques."
+  ],
+  "diag-teacher": [
+    "Reference token replay",
+    "CLI only. With spec-oracle on compatible DeepSeek, Hy4-Flash or GLM builds, replay reference tokens and count differences in predicted choices.",
+    "Relecture des jetons de référence",
+    "Ligne de commande uniquement. Avec spec-oracle sur les versions compatibles DeepSeek, Hy4-Flash ou GLM, rejoue les jetons de référence et compte les différences de prédiction."
+  ],
+  "diag-sleep-refuse": [
+    "Sleep failure test",
+    "Qwen4 and Flash-Next server fault test. Simulate a rejected sleep request after peer devices have gone to sleep. Can disrupt normal model management.",
+    "Test de refus de mise en veille",
+    "Test de panne du serveur Qwen4 et Flash-Next. Simule un refus de mise en veille après la suspension des cartes secondaires. Peut perturber la gestion normale du modèle."
+  ],
+  "diag-tier-ram": [
+    "Fixed RAM expert tier",
+    "Test a fixed count of experts per layer in RAM on supported engines such as DeepSeek or Mistral 5. Qwen4 and Flash-Next reject this setting.",
+    "Nombre fixe d’experts en RAM",
+    "Teste un nombre fixe d’experts par couche en RAM sur les moteurs compatibles, dont DeepSeek et Mistral 5. Qwen4 et Flash-Next refusent ce réglage."
+  ],
+  "diag-tier-vram": [
+    "VRAM expert limit",
+    "For placement tests, cap experts per layer in VRAM on compatible engines such as DeepSeek or Mistral 5. Qwen4 and Flash-Next reject this setting.",
+    "Limite d’experts en VRAM",
+    "Pour les tests de placement, limite les experts par couche en VRAM sur les moteurs compatibles, dont DeepSeek et Mistral 5. Qwen4 et Flash-Next refusent ce réglage."
+  ],
+  "diag-tree-verify": [
+    "Draft tree verification",
+    "CLI only, Qwen3.8-27B. Repeat each ordinary verification window as a linear draft tree and compare results.",
+    "Vérification de l’arbre de prédiction",
+    "Ligne de commande uniquement, Qwen3.8-27B. Rejoue chaque fenêtre de vérification sous forme d’un arbre linéaire et compare les résultats."
+  ],
+  "image": [
+    "Prompt image file",
+    "CLI only for one-shot input. Provide one image file for each image-at position. Server clients supply images in requests instead.",
+    "Image du contexte",
+    "Entrée ponctuelle en ligne de commande uniquement. Fournit une image pour chaque position image-at. Les clients du serveur transmettent les images dans les requêtes."
+  ],
+  "image-at": [
+    "Image token position",
+    "CLI only. Insert an image before this prompt token index. Positions must increase and stay inside the prompt.",
+    "Position de l’image",
+    "Ligne de commande uniquement. Insère une image avant cet indice de jeton. Les positions doivent être croissantes et rester dans le contexte."
+  ],
+  "image-pad-id": [
+    "Image placeholder token",
+    "In server mode, identify the token reserved for image embedding rows. The ID must match the model and tokenizer.",
+    "Jeton de remplacement des images",
+    "En mode serveur, indique le jeton réservé aux lignes de représentation des images. L’identifiant doit correspondre au modèle et au tokeniseur."
+  ],
+  "prefill-until": [
+    "Prefill boundary",
+    "CLI only, Qwen4 and Flash-Next. Batch the first specified prompt positions and force the remaining reference tokens one at a time.",
+    "Limite de lecture groupée",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Traite les premières positions du contexte par lot puis impose les jetons de référence restants un par un."
+  ],
+  "spec-corrupt": [
+    "Draft rejection test",
+    "CLI only, Qwen4 and Flash-Next. Deliberately corrupt every Nth draft token to verify rejection handling. Use only in tests.",
+    "Test de rejet des propositions",
+    "Ligne de commande uniquement, Qwen4 et Flash-Next. Fausse volontairement chaque énième jeton proposé pour vérifier son rejet. Réservé aux tests."
+  ],
+  "spec-oracle": [
+    "Reference draft file",
+    "CLI only on supported engines. Use a known continuation as the proposed tokens to check verification when the pack has no drafter.",
+    "Fichier de prédictions de référence",
+    "Ligne de commande uniquement sur les moteurs compatibles. Utilise une suite connue comme propositions pour tester la vérification d’un modèle sans prédicteur."
+  ],
+  "vision": [
+    "Vision processing",
+    "Requires a model with a vision projector. Select text only, on-demand vision, CPU processing or a GPU number for a separate encoder that consumes VRAM.",
+    "Traitement des images",
+    "Nécessite un modèle avec un projecteur de vision. Choisit le texte seul, le traitement à la demande, le CPU ou un numéro de GPU pour un encodeur séparé qui consomme de la VRAM."
+  ],
+  "vision-exe": [
+    "Vision encoder executable",
+    "For CPU or numbered-GPU vision, specify a trusted local encoder executable. Basalt runs this program when image processing starts.",
+    "Exécutable de vision",
+    "Pour la vision sur CPU ou sur un GPU désigné, indique un encodeur local de confiance. Basalt exécute ce programme au démarrage du traitement des images."
+  ]
+}

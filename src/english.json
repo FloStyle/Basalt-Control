@@ -5,7 +5,7 @@
   ],
   "no-ui": [
     "Disable web UI",
-    "Disable the web console and monitoring routes. Some launcher statistics may become unavailable."
+    "Disable the web console and its monitoring routes. Incompatible with a separate web port, web address or automatic opening. The web UI is enabled by default."
   ],
   "more-samplers": [
     "Advanced samplers",
@@ -17,7 +17,7 @@
   ],
   "session-headers": [
     "Session headers",
-    "List HTTP headers in priority order for matching requests to conversations."
+    "Comma-separated HTTP header names. Basalt checks them before the built-in session headers to identify a session. Leave blank to use the built-in list."
   ],
   "max-payload-mib": [
     "Request size limit",
@@ -244,8 +244,8 @@
     "Reserve output tokens to finish reasoning and answer. Use auto to let Basalt decide or 0 to reserve none."
   ],
   "expert-profile": [
-    "Expert profile",
-    "Select a file that specifies which experts to place in VRAM when loading the model."
+    "Initial expert profile",
+    "Absolute path to the profile that selects which experts start in VRAM. On DeepSeek this takes precedence over learned placement."
   ],
   "ple-io": [
     "PLE access",
@@ -550,5 +550,121 @@
   "resident-cpu-experts": [
     "Resident CPU experts",
     "With memory-mapped experts, keep resident experts in pageable RAM."
+  ],
+  "expert-profile-save": [
+    "Save expert placement",
+    "Absolute path for storing learned expert placement for Qwen4, Flash-Next or DeepSeek V4.1. Use a separate file per engine. Include {model} in the filename when serving multiple models to save each placement separately. Leave blank to disable. A different workload may perform worse with the saved placement."
+  ],
+  "expert-profile-save-every": [
+    "Save interval · min",
+    "With a placement file set, wait at least this many minutes and for active requests to finish between writes. Defaults to 10 minutes. Zero saves only when the engine exits normally."
+  ],
+  "host": [
+    "API bind address",
+    "Use this computer’s IPv4 or IPv6 address, localhost or a wildcard address. Defaults to 127.0.0.1. Binding to 0.0.0.0 or :: exposes the service to the network. A non-loopback address requires an API key file. Limit access in the firewall."
+  ],
+  "web-port": [
+    "Web UI port",
+    "Separate the console and model controls from the API. Choose an unused port different from the API port. By default they share one port. Incompatible with disabling the web UI."
+  ],
+  "web-host": [
+    "Web UI bind address",
+    "Requires a separate web port. Use this computer’s IPv4 or IPv6 address, localhost or a wildcard address. Defaults to 127.0.0.1. Non-loopback binding requires an API key file and makes model controls reachable by authorized network clients."
+  ],
+  "open": [
+    "Open web UI on start",
+    "Open your browser when Basalt is ready. Uses the web port if set. Off by default and incompatible with disabling the web UI."
+  ],
+  "allowed-host": [
+    "Allowed host names",
+    "Accept these additional HTTP Host names. Separate names with semicolons. No extra names by default. Avoid wildcards that disable host checking."
+  ],
+  "cors-origin": [
+    "Allowed CORS origins",
+    "Allow web pages from these origins to call /v1/*. Enter trusted origins including the scheme and optional port, separated by semicolons. No extra origins by default."
+  ],
+  "image-remote-only": [
+    "Restrict local media requests",
+    "Apply remote media restrictions to local requests too. Recommended behind a proxy that makes remote requests appear local. Off by default."
+  ],
+  "image-dir": [
+    "Remote media directories",
+    "Absolute directory paths separated by semicolons. Remote clients can ask the server to read files under these directories. Use dedicated folders without private documents. None are allowed by default."
+  ],
+  "image-url-host": [
+    "Remote media URL hosts",
+    "Allow the server to fetch HTTP or HTTPS media for remote clients from these hosts. Enter trusted host names with optional ports, separated by semicolons. None are allowed by default."
+  ],
+  "debug": [
+    "Debug logging",
+    "Off by default. Log requests and raw model output. Also enables gap warnings and trace recording where supported. Logs may contain private data and collection adds overhead."
+  ],
+  "totals-file": [
+    "Usage totals file",
+    "Absolute path for request and token counts. Basalt saves them beside its configuration by default. Enter off or none to disable persistence."
+  ],
+  "totals-reset": [
+    "Reset totals on start",
+    "Off by default. On every start, move existing totals to a .prev.json file and start from zero. Turn this off after one start for a one-time reset."
+  ],
+  "decode-timing": [
+    "Decode timing",
+    "Qwen4. Break down time to first token, CPU phases and expert transfers. Off by default. Instrumentation may affect measured performance."
+  ],
+  "draft-log": [
+    "Draft verification log",
+    "Absolute file path. Record each verification window’s size, accepted tokens and elapsed time. Leave blank to disable. Frequent writes consume disk space and may lower throughput."
+  ],
+  "profile": [
+    "GPU profiling",
+    "Measure GPU stage times for each request on Qwen4 and Flash-Next. Off by default. Profiling adds overhead and distorts throughput comparisons."
+  ],
+  "wait-stats": [
+    "CPU wait times",
+    "Measure host wait times during decoding on Qwen4 and Flash-Next. Off by default. Use for troubleshooting only."
+  ],
+  "gap-warnings": [
+    "Decode gap warnings · ms",
+    "Enter a positive threshold in milliseconds, or all to lift the per-slot limit. Basalt caps alerts at 1,000 per hour. Leave blank to disable unless debug logging is enabled, which defaults to 50 ms."
+  ],
+  "trace-ring": [
+    "Trace buffer · s",
+    "Keep the latest seconds of activity in RAM for export through POST /v1/trace. Enter a value above 0 and up to 60 seconds. Leave blank to disable unless debug logging is enabled, which defaults to 10 seconds."
+  ],
+  "trace-gap-ms": [
+    "Automatic trace threshold · ms",
+    "With trace recording enabled, save a trace when a decode pause reaches this positive threshold. Limited to once a minute. Leave blank to disable automatic captures."
+  ],
+  "trace-dir": [
+    "Trace directory",
+    "Absolute path for JSON traces. Basalt defaults to basalt-traces. This field alone does not enable recording. Review traces before sharing."
+  ],
+  "diag-gpu-cut": [
+    "GPU split layer",
+    "In split mode, override the first layer assigned to the second GPU. Leave blank for normal automatic placement. An unsuitable split may exhaust VRAM."
+  ],
+  "diag-gpu-same": [
+    "Single-GPU split reference",
+    "Flash-Next in split mode with an explicit split layer. Run both stages on GPU 0 to compare results. Off by default. Requires more VRAM on that card."
+  ],
+  "diag-main-card-bits": [
+    "Match primary GPU math",
+    "Flash-Next. Use the main GPU’s algorithms and multiprocessor count on peer devices for bitwise comparisons. Off by default. May slow prefill."
+  ],
+  "diag-fixed-experts": [
+    "Fixed expert placement test",
+    "Flash-Next. Compare two placements by running prompt experts on the GPU and verification experts on the CPU. Off by default. This can severely reduce generation speed."
+  ],
+  "diag-tensor-link": [
+    "Tensor link test",
+    "Compare transfers between two GPUs. The host option uses pinned RAM and p2p requires direct peer access. Leave blank for normal link selection."
+  ],
+  "diag-tier-frozen": [
+    "Freeze expert placement",
+    "Disable expert promotions for repeatability tests on compatible engines including DeepSeek and Mistral 5. Qwen4 and Flash-Next reject this setting. Off by default. May lower throughput."
+  ],
+  "diag-drafter-gpu": [
+    "Drafter GPU test",
+    "DeepSeek. Select the drafter’s GPU index for placement tests. Leave blank to use the engine default. The chosen card needs enough free VRAM."
   ]
 }

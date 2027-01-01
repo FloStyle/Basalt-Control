@@ -269,6 +269,9 @@ fn rows(v: &Value) -> &[Value] {
 }
 #[derive(PartialEq, Clone, Copy)]
 enum Dialog {
+    RawStart,
+    Guided,
+    Import,
     Save,
     Delete,
     Stop,
@@ -392,6 +395,14 @@ impl Launcher {
                     Err(e) => self.notify(&localize::error(&format!("{e:#}"), en), true),
                     Ok(data) => {
                         let msg = match a {
+                            "import" => {
+                                if let Some(raw) = data["raw"].as_str() {
+                                    self.draft["upstreamJson"] = json!(raw);
+                                    self.advanced = true;
+                                    self.fields = Default::default();
+                                }
+                                ""
+                            }
                             "language" => {
                                 self.en = data["lang"] == "en";
                                 ""
@@ -436,6 +447,11 @@ impl Launcher {
                             "copy" => tr(en, "API URL copied", "URL de l’API copiée"),
                             "start" | "run" => tr(en, "Start requested", "Démarrage demandé"),
                             "stop" => tr(en, "Stop requested", "Arrêt demandé"),
+                            "trace" => data["path"].as_str().unwrap_or(tr(
+                                en,
+                                "Trace saved",
+                                "Trace enregistrée",
+                            )),
                             "load" => tr(en, "Model loaded", "Modèle chargé"),
                             _ => "",
                         };
@@ -461,7 +477,11 @@ impl Launcher {
         }
     }
     fn submit(&mut self, ctx: &Gui, action: &'static str) {
-        if self.stopped() && !self.fields.valid() {
+        if self.stopped() && upstream::active(&self.draft) && matches!(action, "run" | "start") {
+            self.dialog = Some(Dialog::RawStart);
+            return;
+        }
+        if self.stopped() && !upstream::active(&self.draft) && !self.fields.valid() {
             self.notify(
                 tr(
                     self.en,
@@ -523,7 +543,7 @@ impl Launcher {
         let url = p.text(
             point(x, 33.),
             left,
-            format!("http://127.0.0.1:{}/v1", self.state["port"]),
+            string(&self.state, "apiEndpoint").to_owned(),
             egui::FontId::monospace(11.),
             gray(220),
         );
@@ -649,6 +669,7 @@ impl Launcher {
                 gray(209),
             );
         }
+        let stopped = stopped || self.state["webDisabled"] == true;
         let r = next(if en { 84. } else { 116. });
         if ui
             .put(
@@ -1052,11 +1073,45 @@ impl Launcher {
                 });
         });
     }
+    fn json_side(&mut self, ui: &mut Ui) {
+        let en = self.en;
+        let ctx = ui.ctx().clone();
+        let raw = upstream::active(&self.draft);
+        tile().show(ui,|ui|{
+ ui.set_width(ui.available_width());
+ title(ui,"Basalt JSON");
+ if raw{
+ for (key,label,hint) in [
+ ("installDir",tr(en,"Basalt folder","Dossier Basalt"),tr(en,"Trusted installation containing bin/basalt.exe. Used for validation.","Installation fiable contenant bin/basalt.exe. Utilisée pour la validation.")),
+ ("apiKeyFile",tr(en,"API key file","Fichier de clé API"),tr(en,"Optional local file path. Never paste the key here.","Chemin local facultatif. Ne collez jamais la clé ici."))]{
+ ui.label(label).on_hover_text(hint);
+ if let Some(Value::String(v))=self.draft.get_mut(key){ui.text_edit_singleline(v).on_hover_text(hint);}
+ }
+ for (act,label,hint) in [
+ ("check",tr(en,"Check","Vérifier"),tr(en,"Run config check without inference.","Valider avec config check sans inférence.")),
+ ("settings",tr(en,"Save","Enregistrer"),tr(en,"Use this JSON for future launches.","Utiliser ce JSON aux prochains démarrages.")),
+ ("export",tr(en,"Export · Ctrl+E","Exporter · Ctrl+E"),tr(en,"Save a separate configuration file.","Enregistrer la configuration dans un autre fichier."))]{
+ if ui.button(label).on_hover_text(hint).clicked(){self.submit(&ctx,act);}
+ }
+ if ui.button(tr(en,"Guided settings","Réglages guidés")).on_hover_text(tr(en,"Restore the previous guided settings.","Revenir aux réglages guidés précédents.")).clicked(){self.dialog=Some(Dialog::Guided);}
+ }else if ui.add_enabled(self.fields.valid(),Button::new(tr(en,"Edit as JSON","Modifier en JSON"))).on_hover_text(tr(en,"Copy guided settings into the full native editor.","Copier les réglages guidés dans l’éditeur complet.")).clicked(){
+ match advanced::absolute_config(&self.draft){
+ Ok(v)=>{self.draft["upstreamJson"]=json!(format!("{v:#}"));self.fields=Default::default();}
+ Err(e)=>self.notify(&localize::error(&format!("{e:#}"),en),true)
+ }
+ }
+ if ui.button(tr(en,"Import JSON","Importer un JSON")).on_hover_text(tr(en,"Open a trusted configuration without starting the server.","Ouvrir une configuration fiable sans démarrer le serveur.")).clicked(){if raw{self.dialog=Some(Dialog::Import)}else{self.send(&ctx,"import",json!({}));}}
+ });
+    }
     fn live_side(&mut self, ui: &mut Ui) {
         let en = self.en;
         let s = &self.state;
         tile().show(ui, |ui| {
             ui.set_width(ui.available_width());
+            if upstream::active(s) {
+                title(ui, "Basalt JSON");
+                return;
+            }
             tagline(ui, tr(en, "ACTIVE PROFILE", "PROFIL ACTIF"));
             title(
                 ui,
@@ -1074,6 +1129,10 @@ impl Launcher {
         let load = monitor::models(ui, s, en);
         tile().show(ui, |ui| {
             ui.set_width(ui.available_width());
+            if upstream::active(s) {
+                ui.monospace(string(s, "upstreamJson"));
+                return;
+            }
             title(ui, tr(en, "Launch settings", "Réglages de lancement"));
             ui.spacing_mut().item_spacing.y = 5.;
             ui.spacing_mut().interact_size.y = 16.;
@@ -1131,6 +1190,19 @@ impl Launcher {
                 string(s, "command")
             )));
         });
+        if s["traceEnabled"] == true {
+            if ui
+                .button(tr(en, "Save trace", "Enregistrer la trace"))
+                .on_hover_text(tr(
+                    en,
+                    "Write the current trace ring to a JSON file on the server.",
+                    "Enregistre le contenu du tampon de trace dans un fichier JSON sur le serveur.",
+                ))
+                .clicked()
+            {
+                self.send(ui.ctx(), "trace", json!({}));
+            }
+        }
         if let Some(model) = load {
             self.send(ui.ctx(), "load", json!({"model":model}))
         }
@@ -1143,6 +1215,9 @@ impl Launcher {
         let response=egui::Modal::new(egui::Id::new("confirm")).show(ctx,|ui|{
  ui.set_width(350.);
  match dialog {
+ Dialog::RawStart=>{title(ui,tr(en,"Start with this JSON?","Démarrer avec ce JSON ?"));ui.label(tr(en,"Only continue if you trust all paths, programs and network settings.","Vérifiez les chemins, les programmes et les accès réseau avant de continuer."));}
+ Dialog::Guided=>{title(ui,tr(en,"Discard JSON edits?","Abandonner les modifications JSON ?"));ui.label(tr(en,"Guided settings will be restored. Export your JSON first to keep it.","Les réglages guidés seront restaurés. Exportez le JSON pour le conserver."));}
+ Dialog::Import=>{title(ui,tr(en,"Replace this JSON?","Remplacer ce JSON ?"));ui.label(tr(en,"Opening a file replaces the current draft.","Ouvrir un fichier remplace le brouillon actuel."));}
  Dialog::Save=>{
  title(ui,tr(en,"Save profile","Enregistrer un profil"));
  ui.label(tr(en,"A matching name replaces that profile. Personal profiles keep the selected model.","Un nom identique remplace le profil. Les profils personnels conservent le modèle sélectionné."));
@@ -1162,6 +1237,23 @@ impl Launcher {
         }
         if submit {
             self.dialog = None;
+            if dialog == Dialog::RawStart {
+                self.send(
+                    ctx,
+                    if self.dirty() { "run" } else { "start" },
+                    self.draft.clone(),
+                );
+                return;
+            }
+            if dialog == Dialog::Guided {
+                self.draft["upstreamJson"] = json!("");
+                self.fields = Default::default();
+                return;
+            }
+            if dialog == Dialog::Import {
+                self.send(ctx, "import", json!({}));
+                return;
+            }
             if dialog == Dialog::Stop {
                 self.send(ctx, "stop", json!({}));
                 return;
@@ -1279,7 +1371,14 @@ impl Launcher {
                     .auto_shrink([false, false])
                     .show(&mut child, |ui| {
                         ui.spacing_mut().item_spacing.y = 10.;
-                        if stopped {
+                        if stopped && upstream::active(&self.draft) {
+                            if std::mem::take(&mut self.find) {
+                                ui.ctx().data_mut(|d| {
+                                    d.insert_temp(egui::Id::new("upstream-find"), true)
+                                });
+                            }
+                            upstream_ui::show(ui, &mut self.draft, en);
+                        } else if stopped {
                             let (scan, check) = self.fields.show(
                                 ui,
                                 &mut self.draft,
@@ -1305,7 +1404,12 @@ impl Launcher {
                     .auto_shrink([false, false])
                     .show(&mut child, |ui| {
                         ui.spacing_mut().item_spacing.y = 10.;
-                        if stopped {
+                        if stopped && upstream::active(&self.draft) {
+                            self.json_side(ui)
+                        } else if stopped {
+                            if self.advanced {
+                                self.json_side(ui);
+                            }
                             self.sidebar(ui)
                         } else {
                             self.live_side(ui)
@@ -1445,6 +1549,21 @@ mod tests {
             Duration::from_secs(5)
         );
         assert!(app.deadline(false).is_none());
+    }
+    #[test]
+    fn raw_editor_is_passive() {
+        let ctx = Gui::default();
+        let mut app = example(&ctx);
+        app.draft["upstreamJson"] = json!(r#"{"models":[{"model":"other.basalt"}]}"#);
+        let before = app.draft.clone();
+        for en in [true, false] {
+            app.en = en;
+            app.find = true;
+            frame(&ctx, &mut app, vec![]);
+        }
+        assert_eq!(app.draft, before);
+        app.submit(&ctx, "run");
+        assert!(app.task.is_none() && app.dialog == Some(Dialog::RawStart));
     }
     #[test]
     fn profile_does_not_replace_local_paths() {

@@ -7,16 +7,30 @@ use windows_sys::Win32::{
     UI::Controls::Dialogs::*,
 };
 
-fn choose_path(owner: isize) -> Result<Option<PathBuf>> {
+pub(crate) fn choose_path(owner: isize, open: bool) -> Result<Option<PathBuf>> {
     let mut buffer = vec![0u16; 32768];
     let name = "basalt-config.json".encode_utf16().collect::<Vec<_>>();
     buffer[..name.len()].copy_from_slice(&name);
-    let title = if crate::app::english() { "Export Basalt configuration\0" } else { "Exporter la configuration Basalt\0" }
-        .encode_utf16()
-        .collect::<Vec<_>>();
-    let filter = if crate::app::english() { "Basalt configuration (*.json)\0*.json\0\0" } else { "Configuration Basalt (*.json)\0*.json\0\0" }
-        .encode_utf16()
-        .collect::<Vec<_>>();
+    let title = if open {
+        if crate::app::english() {
+            "Open Basalt configuration\0"
+        } else {
+            "Ouvrir la configuration Basalt\0"
+        }
+    } else if crate::app::english() {
+        "Export Basalt configuration\0"
+    } else {
+        "Exporter la configuration Basalt\0"
+    }
+    .encode_utf16()
+    .collect::<Vec<_>>();
+    let filter = if crate::app::english() {
+        "Basalt configuration (*.json)\0*.json\0\0"
+    } else {
+        "Configuration Basalt (*.json)\0*.json\0\0"
+    }
+    .encode_utf16()
+    .collect::<Vec<_>>();
     let ext = "json\0".encode_utf16().collect::<Vec<_>>();
     let mut ofn = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
@@ -29,7 +43,11 @@ fn choose_path(owner: isize) -> Result<Option<PathBuf>> {
         lpstrDefExt: ext.as_ptr(),
         Flags: OFN_EXPLORER
             | OFN_ENABLESIZING
-            | OFN_OVERWRITEPROMPT
+            | (if open {
+                OFN_FILEMUSTEXIST
+            } else {
+                OFN_OVERWRITEPROMPT
+            })
             | OFN_PATHMUSTEXIST
             | OFN_NOCHANGEDIR
             | OFN_NOTESTFILECREATE
@@ -44,7 +62,11 @@ fn choose_path(owner: isize) -> Result<Option<PathBuf>> {
             hr >= 0,
             "Initialisation du dialogue Windows impossible ({hr:#x})."
         );
-        let ok = GetSaveFileNameW(&mut ofn) != 0;
+        let ok = if open {
+            GetOpenFileNameW(&mut ofn)
+        } else {
+            GetSaveFileNameW(&mut ofn)
+        } != 0;
         let code = if ok { 0 } else { CommDlgExtendedError() };
         CoUninitialize();
         (ok, code)
@@ -70,7 +92,7 @@ fn prepare(saved: &Value, body: &Value) -> Result<(Value, Vec<u8>)> {
     // key paths, presets or other control-panel state to a user-selected file.
     Ok((s, serde_json::to_vec_pretty(&config)?))
 }
-fn normalized(path: &Path) -> Result<String> {
+pub(crate) fn normalized(path: &Path) -> Result<String> {
     let p = std::path::absolute(path)?;
     let full = if p.try_exists()? {
         p.canonicalize()?
@@ -149,7 +171,7 @@ fn save_to(
 }
 pub fn dialog(saved: &Value, body: &Value, owner: isize) -> Result<Value> {
     advanced::check(&settings::with_draft(saved, body)?)?;
-    save_to(saved, body, || choose_path(owner))
+    save_to(saved, body, || choose_path(owner, false))
 }
 pub fn cli(path: &Path) -> Result<()> {
     let saved = settings::read()?;

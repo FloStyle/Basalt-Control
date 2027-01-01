@@ -13,6 +13,16 @@ pub fn empty() -> Value {
     json!({"engine":{}, "model":{}, "server":{}})
 }
 
+fn multiple(key: &str) -> bool {
+    matches!(
+        key,
+        "allowed-host" | "cors-origin" | "image-dir" | "image-url-host"
+    )
+}
+fn list(v: &Value) -> impl Iterator<Item = &str> {
+    v.as_str().unwrap_or_default().split(';').map(str::trim)
+}
+
 pub fn validate(extra: &Value) -> Result<()> {
     for (scope, fields) in extra.as_object().context("Options avancées invalides.")? {
         ensure!(
@@ -37,12 +47,35 @@ pub fn validate(extra: &Value) -> Result<()> {
                 _ => false,
             };
             ensure!(ok, "Format invalide pour {scope}.{key}.");
+            if multiple(key) {
+                for part in list(value) {
+                    ensure!(
+                        !part.is_empty() && !part.starts_with("--"),
+                        "Liste invalide pour {key}."
+                    );
+                    if key == "image-dir" {
+                        ensure!(
+                            Path::new(part).is_absolute(),
+                            "{key} demande un chemin absolu."
+                        );
+                    }
+                }
+            }
+            if key == "totals-file" && !matches!(value.as_str(), Some("off" | "none")) {
+                ensure!(
+                    Path::new(value.as_str().unwrap_or_default()).is_absolute(),
+                    "{key} demande un chemin absolu."
+                );
+            }
             if let Some(list) = rule["choices"].as_array() {
                 ensure!(list.contains(value), "Valeur inconnue pour {scope}.{key}.");
             }
             if matches!(
                 key.as_str(),
                 "expert-profile"
+                    | "expert-profile-save"
+                    | "draft-log"
+                    | "trace-dir"
                     | "chat-template-file"
                     | "kv-disk"
                     | "conversation-cache-dir"
@@ -58,8 +91,137 @@ pub fn validate(extra: &Value) -> Result<()> {
     Ok(())
 }
 
+fn profile_path(pattern: &str, file: &str) -> String {
+    let stem = Path::new(file)
+        .file_stem()
+        .and_then(|v| v.to_str())
+        .unwrap_or_default();
+    pattern.replace("{model}", stem)
+}
+pub fn validate_outputs(s: &Value) -> Result<()> {
+    let extra = &s["extra"];
+    let engine = &extra["engine"];
+    let server = &extra["server"];
+    if let Some(span) = engine["trace-ring"].as_f64() {
+        ensure!(
+            span > 0. && span <= 60.,
+            "La durée des traces doit être supérieure à 0 et au plus de 60 secondes."
+        );
+    }
+    if let Some(ms) = engine["trace-gap-ms"].as_f64() {
+        ensure!(
+            ms > 0. && (engine["trace-ring"].is_number() || server["debug"] == true),
+            "Le seuil de trace doit être positif et le tampon de trace activé."
+        );
+    }
+    if let Some(value) = engine["gap-warnings"].as_str() {
+        ensure!(
+            value == "all" || value.parse::<f64>().is_ok_and(|v| v.is_finite() && v > 0.),
+            "Indiquez un seuil positif ou all pour les avertissements."
+        );
+    }
+    let save = string(engine, "expert-profile-save");
+    if let Some(minutes) = engine["expert-profile-save-every"].as_f64() {
+        ensure!(
+            !save.is_empty() && minutes >= 0.,
+            "Indiquez un fichier de placement et un intervalle positif ou nul."
+        );
+    }
+    let files = s["models"].as_array().context("Modèles manquants")?;
+    let mut paths = Vec::new();
+    for file in files.iter().filter_map(Value::as_str) {
+        let target = &s["modelOverrides"][file]["settings"];
+        let path = target["expert-profile-save"].as_str().unwrap_or(save);
+        if !path.is_empty() {
+            paths.push(profile_path(path, file));
+        }
+        if let Some(n) = target["expert-profile-save-every"].as_f64() {
+            ensure!(
+                n >= 0. && !path.is_empty(),
+                "Indiquez un fichier de placement et un intervalle positif ou nul."
+            );
+        }
+    }
+    if let Some(log) = engine["draft-log"].as_str() {
+        paths.push(log.into())
+    }
+    if let Some(dest) = server["totals-file"]
+        .as_str()
+        .filter(|v| !matches!(*v, "off" | "none"))
+    {
+        paths.push(dest.into())
+    }
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let mut reserved = std::collections::HashSet::new();
+    for file in [
+        settings_file(),
+        settings_file().with_file_name("settings.json"),
+        settings_file().with_file_name("language.txt"),
+        settings_file().with_file_name("last-run.json"),
+        root(s).join(settings::CONFIG),
+        root(s).join("server-control.log"),
+        root(s).join("bin/basalt.exe"),
+    ] {
+        reserved.insert(export_config::normalized(&file)?);
+    }
+    for input in [
+        string(s, "apiKeyFile"),
+        string(s, "controlVectorFile"),
+        string(engine, "expert-profile"),
+        string(&extra["model"], "chat-template-file"),
+    ]
+    .into_iter()
+    .filter(|x| !x.is_empty())
+    {
+        reserved.insert(export_config::normalized(Path::new(input))?);
+    }
+    for output in paths {
+        let p = Path::new(&output);
+        ensure!(
+            p.is_absolute()
+                && !p.is_dir()
+                && !p.is_symlink()
+                && !matches!(
+                    p.extension()
+                        .and_then(|x| x.to_str())
+                        .unwrap_or_default()
+                        .to_ascii_lowercase()
+                        .as_str(),
+                    "basalt" | "exe" | "dll" | "gguf" | "safetensors"
+                )
+                && reserved.insert(export_config::normalized(p)?),
+            "Chemin de sortie réservé, dupliqué ou invalide."
+        );
+    }
+    Ok(())
+}
+
+pub fn expand_profiles(s: &Value, cfg: &mut Value) {
+    let shared = string(&s["extra"]["engine"], "expert-profile-save");
+    if shared.contains("{model}") {
+        cfg["engine"]
+            .as_object_mut()
+            .unwrap()
+            .remove("expert-profile-save");
+    }
+    for (entry, file) in cfg["models"].as_array_mut().into_iter().flatten().zip(
+        s["models"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str),
+    ) {
+        let p = entry["expert-profile-save"].as_str().unwrap_or(shared);
+        if p.contains("{model}") {
+            entry["expert-profile-save"] = json!(profile_path(p, file));
+        }
+    }
+}
+
 pub fn apply(s: &Value, config: &mut Value) {
-    // The launcher owns the model, security boundary, port and common controls.
+    // The launcher owns the model, API port and common controls.
     // Only copy options from the serve catalog, never arbitrary user-supplied keys.
     let extra = &s["extra"];
     for rule in RULES.iter() {
@@ -71,15 +233,28 @@ pub fn apply(s: &Value, config: &mut Value) {
                     entry[key] = v.clone();
                 }
             } else {
-                config[scope][key] = v.clone()
+                config[scope][key] = if multiple(key) {
+                    json!(list(v).collect::<Vec<_>>())
+                } else {
+                    v.clone()
+                }
             }
         }
     }
 }
 
 pub fn absolute_config(s: &Value) -> Result<Value> {
+    if upstream::active(s) {
+        return Ok(upstream::resolve(
+            upstream::parse(string(s, "upstreamJson"))?,
+            root(s),
+        ));
+    }
     let mut config = settings::config(s);
     for model in config["models"].as_array_mut().context("Aucun modèle")? {
+        if model.get("model").is_none() {
+            continue;
+        }
         let path = root(s).join(string(model, "model"));
         model["model"] = json!(path.to_string_lossy().replace('\\', "/"));
     }
@@ -166,6 +341,22 @@ mod tests {
         assert!(keys.len() > 100);
     }
     #[test]
+    fn diagnostics_are_opt_in() {
+        let mut s = settings::defaults();
+        for p in settings::merge(&s).as_array().unwrap() {
+            s["models"] = json!([p["modelFile"]]);
+            s["extra"] = p.get("extra").cloned().unwrap_or_else(empty);
+            let config = settings::config(&s);
+            assert_eq!(config["server"]["host"], "127.0.0.1");
+            for rule in RULES.iter().filter(|r| r["category"] == "diagnostics") {
+                let key = string(rule, "key");
+                for section in [&config["engine"], &config["server"], &config["models"][0]] {
+                    assert!(section.get(key).is_none(), "{key}");
+                }
+            }
+        }
+    }
+    #[test]
     fn scopes_are_kept_separate() {
         let mut s = settings::defaults();
         s["models"] = json!(["Qwen4-35B-A3B-NVFP4.basalt", "other.basalt"]);
@@ -193,7 +384,7 @@ mod tests {
     #[test]
     fn protected_and_invalid_fields_rejected() {
         for value in [
-            json!({"server":{"host":"0.0.0.0"}}),
+            json!({"server":{"host":"--invalid"}}),
             json!({"model":{"vision-exe":"other.exe"}}),
             json!({"engine":{"kv":"int8"}}),
             json!({"server":{"temperature":1}}),
@@ -212,6 +403,18 @@ mod tests {
         s["models"] = json!(["Qwen4-35B-A3B-NVFP4.basalt"]);
         s["extra"] = json!({"model":{"temperature":0.2,"fit-max-tokens":false},"server":{"max-queue":12},"engine":{"mtp-window":8192}});
         check(&s).unwrap();
+        let mut tuned = s.clone();
+        let dir = root(&s);
+        tuned["extra"] = json!({"engine":{"trace-ring":10,"decode-timing":true,"expert-profile-save":dir.join("placement-test.json"),"expert-profile-save-every":10},"server":{"web-port":8091,"allowed-host":"localhost;127.0.0.1","cors-origin":"http://localhost:3000"},"model":{}});
+        let file = dir.join("models/qwen4-35b-a3b-cvec-nht.gguf");
+        if file.is_file() {
+            tuned["modelOverrides"] = json!({"Qwen4-35B-A3B-NVFP4.basalt":{"alias":"main","variants":[{"alias":"variant","adapters":[{"file":file,"scale":1,"layers":[1,39],"mode":"project"}]}]}});
+        }
+        check(&tuned).unwrap();
+        let native = absolute_config(&tuned).unwrap();
+        tuned["upstreamJson"] = json!(format!("// config\n{native:#}"));
+        assert_eq!(absolute_config(&tuned).unwrap(), native);
+        check(&tuned).unwrap();
         s["extra"]["model"]["max-running"] = json!("invalid");
         let err = check(&s).unwrap_err().to_string();
         assert!(err.contains("max-running"), "{err}");
