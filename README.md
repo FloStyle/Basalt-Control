@@ -1,30 +1,44 @@
 # Basalt Control
 
-A standalone Windows launcher for Basalt-Ada, built with Rust and egui. Choose a model or a Qwen4 quick profile, tune memory use, validate the configuration and monitor local inference from one window. Opening or closing the launcher leaves the server running or stopped as it was.
+A native Windows x64 launcher for [Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada). Configure models, check settings and monitor RAM and VRAM in English or French.
 
-The interface starts in English for new users. Select **FR** or **EN** in the toolbar to switch languages. The launcher remembers your choice for your Windows account.
+**[Download BasaltControl.exe](https://github.com/FloStyle/Basalt-Control/releases/latest/download/BasaltControl.exe)** · [Release notes and checksums](https://github.com/FloStyle/Basalt-Control/releases/latest) · [Agent setup](#agent)
 
 ## Quick start
 
-The native launcher runs on Windows x64. It uses no browser engine, HTML or JavaScript. The release build links the MSVC runtime statically. To run inference, you need a working Basalt-Ada installation and at least one `.basalt` model. Install the engine and models separately. DeepSeek Harness is optional and its profiles are never read or synchronized.
+The launcher runs on its own. Inference requires Basalt-Ada and one compatible `.basalt` model. Starting from scratch? Give your coding agent the [Agent section](#agent).
 
-1. [Build the launcher](#build-and-test) and place `BasaltControl.exe` in the Basalt-Ada folder containing `bin\basalt.exe` and `models\`. Alternatively, set `BASALT_HOME` to that folder before the first launch.
-2. Open the launcher. If the model list is empty, go to **Advanced**, set **Basalt-Ada folder** and select **Scan**.
-3. Choose a profile. Review the context window and RAM budget under **Basics**. Hover over a setting or its control for help.
-4. Select **Advanced → Check configuration** to validate without saving or starting the server.
-5. Select **Save and start** (or **Start** when the current settings are already saved) to apply changes and start inference. Once the server is ready, use **Copy API URL** for your client or **Web UI** to open Basalt’s web interface.
+1. Open `BasaltControl.exe`. Under **Advanced**, set **Basalt-Ada folder** to the folder containing `bin\basalt.exe` and select **Scan**.
+2. Select your model or a matching profile. Review the context and RAM budget, then select **Check configuration**.
+3. When ready, select **Start** or **Save and start**. Use **Copy API URL** to connect a client or **Web UI** to chat.
 
-**Stop** interrupts active requests after confirmation. Other clients connected to the same server are affected.
+Opening or closing the launcher leaves the server state unchanged. **Ctrl+F** searches settings. **Ctrl+E** exports JSON.
 
-## Resource use during inference
+## Agent
 
-The UI rasterizes on the CPU and presents a bitmap through Windows GDI. It creates no graphics context on the inference GPU. Windows may still use hardware acceleration for desktop composition.
+Use this checklist to set up a Windows PC. Reuse compatible installations and models. Preserve local settings and ask before large downloads or driver changes. Leave the server stopped unless the user asks to start it.
 
-The window redraws on demand, with a 25 FPS ceiling during interaction. While focused, the launcher polls every five seconds during inference, every two seconds while loading and every fifteen seconds while stopped. Background and minimized windows suspend periodic monitoring.
+1. **Check hardware.** [Basalt-Ada requirements](https://github.com/KurrynDev13/Basalt-Ada#requirements) include Windows 10 version 1903 or later (x64), an NVIDIA Ada Lovelace GPU such as an RTX 40 series card, and driver R580 or newer. Check available disk space, RAM and VRAM for the chosen model.
+2. **Install the engine.** Extract the complete [Basalt-Ada Windows x64 release](https://github.com/KurrynDev13/Basalt-Ada/releases) into a writable folder. Keep the launcher separate if preferred. The prebuilt route needs no Rust compiler, Visual Studio or DeepSeek Harness.
+3. **Install dependencies.** Install [uv](https://docs.astral.sh/uv/getting-started/installation/). Make the [cuBLAS 13 Windows x64 libraries](https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/) available on `PATH` or place `cublas64_13.dll` and `cublasLt64_13.dll` beside `bin\basalt.exe`. Run these commands in PowerShell from the extracted folder.
 
-RAM and VRAM both show used capacity with free memory below. GPU readings come from the engine when available. On NVIDIA systems the launcher can query the first adapter through the optional system NVML library. Missing readings appear as a dash.
+   ```powershell
+   uv sync --locked
+   .\bin\basalt.exe doctor
+   ```
 
-## Qwen4 profiles
+4. **Install one model.** Reuse a compatible pack in `models\` or choose a [supported model](https://github.com/KurrynDev13/Basalt-Ada/blob/main/docs/models/index.md). For the built-in Official Basalt profiles, download [Qwen4 NVFP4 (34.4 GB)](https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt) with the following command. Keep the original filename. UD profiles require their own pack.
+
+   ```powershell
+   uv tool run --from huggingface-hub hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir models
+   ```
+
+5. **Verify and hand off.** Download the launcher above. Select the extracted folder, scan and check the configuration as described in [Quick start](#quick-start). Report the engine path, selected pack and any unresolved dependency errors. Keep credentials and local files private.
+
+## Reference
+
+<details>
+<summary>Qwen4 profiles</summary>
 
 | Bundle | Context window | KV cache |
 | --- | --- | --- |
@@ -36,7 +50,10 @@ On a fresh installation, the launcher selects **Official Basalt 512K · NVFP4** 
 
 Quick profiles select the matching model and restore the profile’s advanced options. Personal profiles keep the selected model. Use **Other profiles** for personal profiles and the UD K8V5 variant.
 
-## Settings and shortcuts
+</details>
+
+<details>
+<summary>Settings and shortcuts</summary>
 
 **Advanced** exposes 167 catalogued model, engine and server options. Leave a field empty to use the engine default or click the reset arrow to clear an override. The **Customized** filter shows options you have changed.
 
@@ -58,7 +75,10 @@ Run `python tools/check_upstream.py path/to/basalt_config.schema.json` against a
 
 When the server is stopped, export includes unsaved changes. The export omits the API key and its file path. Review absolute model paths and custom values before sharing the file.
 
-## Local files
+</details>
+
+<details>
+<summary>Local files</summary>
 
 The launcher loads settings from `%LOCALAPPDATA%\BasaltControl\` for each Windows account.
 
@@ -72,7 +92,21 @@ If the settings file is missing, the launcher imports compatible values from the
 
 Starting the server writes `basalt-control-config.json` in the Basalt-Ada folder. The server log is `server-control.log` and the engine cache lives under `home\`. Keep settings, logs, keys, exports and model files out of version control.
 
-## Build and test
+</details>
+
+<details>
+<summary>Resource use during inference</summary>
+
+The UI rasterizes on the CPU and presents a bitmap through Windows GDI. It creates no graphics context on the inference GPU. Windows may still use hardware acceleration for desktop composition.
+
+The window redraws on demand, with a 25 FPS ceiling during interaction. While focused, the launcher polls every five seconds during inference, every two seconds while loading and every fifteen seconds while stopped. Background and minimized windows suspend periodic monitoring.
+
+RAM and VRAM both show used capacity with free memory below. GPU readings come from the engine when available. On NVIDIA systems the launcher can query the first adapter through the optional system NVML library. Missing readings appear as a dash.
+
+</details>
+
+<details>
+<summary>Build and test</summary>
 
 Install the Rust MSVC toolchain, Visual Studio C++ Build Tools and the Windows SDK. Run these commands in PowerShell from the repository root.
 
@@ -95,6 +129,8 @@ To export saved settings without starting the server, supply a new destination f
 ```
 
 Before publishing a Windows release, inspect the binary for local build paths, especially if Cargo or the checkout lives outside your Windows profile. Attach the verified executable to the release. Use a public or GitHub noreply email for commits.
+
+</details>
 
 ## License
 
