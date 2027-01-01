@@ -206,7 +206,7 @@ mod tests {
         }
     }
     #[test]
-    #[ignore = "Vérification locale du binaire Basalt sur la machine cible, sans lancer de serveur"]
+    #[ignore = "Requires a local Basalt installation and model. Checks configuration without starting the server."]
     fn installed_config_check() {
         let mut s = settings::defaults();
         s["models"] = json!(["Qwen4-35B-A3B-NVFP4.basalt"]);

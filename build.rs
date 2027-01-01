@@ -6,6 +6,6 @@ fn main() {
             .set("FileDescription", "Basalt Control")
             .set("ProductName", "Basalt Control")
             .compile()
-            .expect("Impossible d'intégrer les ressources Windows de Basalt Control");
+            .expect("Failed to embed Basalt Control Windows resources");
     }
 }

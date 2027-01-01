@@ -55,6 +55,14 @@ pub fn initialize() -> Result<()> {
     }
     let bytes = serde_json::to_vec_pretty(&read()?)?;
     fs::create_dir_all(path.parent().context("Dossier manquant")?)?;
+    // Older installations without a language file defaulted to French.
+    if !path.with_file_name("settings.json").try_exists()? {
+        match fs::File::create_new(path.with_file_name("language.txt")) {
+            Ok(mut language) => language.write_all(b"en")?,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
     let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
     let mut file = fs::File::create_new(&tmp)?;
     let result = (|| -> Result<()> {
