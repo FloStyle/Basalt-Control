@@ -36,7 +36,7 @@ fn choose_path(owner: isize) -> Result<Option<PathBuf>> {
             | OFN_HIDEREADONLY,
         ..Default::default()
     };
-    // This worker is separate from the WebView STA. Keep all UTF-16 buffers alive
+    // The dialog runs on its own worker thread. Keep all UTF-16 buffers alive
     // until the modal dialog returns, and distinguish Cancel from native errors.
     let (ok, code) = unsafe {
         let hr = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);

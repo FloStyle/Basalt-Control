@@ -4,9 +4,7 @@ use serde_json::{Value as V, json};
 use std::{
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
-    os::windows::process::CommandExt,
     path::{Path, PathBuf},
-    process::Command,
     sync::{LazyLock, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -29,33 +27,49 @@ fn gpu(metrics: &V) -> V {
     if let (Some(used), Some(total)) = (g["mem_used"].as_u64(), g["mem_total"].as_u64()) {
         return json!({"usedMiB":used >> 20, "totalMiB":total >> 20, "utilPct":g["util"]});
     }
-    // The engine might not have a sampler, especially while the model loads.
-    let Some(win) = std::env::var_os("SystemRoot") else {
-        return V::Null;
-    };
-    let Ok(result) = Command::new(PathBuf::from(win).join(r"System32\nvidia-smi.exe"))
-        .args([
-            "--query-gpu=memory.used,memory.total,utilization.gpu",
-            "--format=csv,noheader,nounits",
-        ])
-        .creation_flags(0x08000000)
-        .output()
-    else {
-        return V::Null;
-    };
-    let text = String::from_utf8_lossy(&result.stdout);
-    let mut fields = text
-        .lines()
-        .next()
-        .unwrap_or("")
-        .split(',')
-        .map(|s| s.trim().parse::<u64>().ok());
-    match (fields.next(), fields.next(), fields.next()) {
-        (Some(Some(used)), Some(Some(total)), util) => {
-            json!({"usedMiB":used,"totalMiB":total,"utilPct":util.flatten()})
-        }
-        _ => V::Null,
+    // Optional NVIDIA telemetry. No external process, graphics or CUDA context.
+    nvml_memory().unwrap_or(V::Null)
+}
+
+fn nvml_memory() -> Option<V> {
+    use libloading::os::windows::{LOAD_LIBRARY_SEARCH_SYSTEM32, Library};
+    use std::ffi::c_void;
+    #[repr(C)]
+    #[derive(Default)]
+    struct Memory {
+        total: u64,
+        free: u64,
+        used: u64,
     }
+    type Device = *mut c_void;
+    type Init = unsafe extern "C" fn() -> i32;
+    type ByIndex = unsafe extern "C" fn(u32, *mut Device) -> i32;
+    type Info = unsafe extern "C" fn(Device, *mut Memory) -> i32;
+    static LIB: LazyLock<Option<Library>> = LazyLock::new(|| {
+        // Only allow the driver's system copy, never a DLL from the working directory.
+        unsafe { Library::load_with_flags("nvml.dll", LOAD_LIBRARY_SEARCH_SYSTEM32).ok() }
+    });
+    let lib = LIB.as_ref()?;
+    // Signatures and repr(C) layout follow nvml.h. Resolve everything before
+    // initializing, then balance every successful initialization with shutdown.
+    let mut memory = Memory::default();
+    let mut device = std::ptr::null_mut();
+    unsafe {
+        let init = lib.get::<Init>(b"nvmlInit_v2").ok()?;
+        let shutdown = lib.get::<Init>(b"nvmlShutdown").ok()?;
+        let by_index = lib.get::<ByIndex>(b"nvmlDeviceGetHandleByIndex_v2").ok()?;
+        let read = lib.get::<Info>(b"nvmlDeviceGetMemoryInfo").ok()?;
+        if init() != 0 {
+            return None;
+        }
+        let ok =
+            by_index(0, &mut device) == 0 && !device.is_null() && read(device, &mut memory) == 0;
+        shutdown();
+        if !ok || memory.used > memory.total || memory.free > memory.total {
+            return None;
+        }
+    }
+    Some(json!({"totalMiB":memory.total>>20,"usedMiB":memory.used>>20,"freeMiB":memory.free>>20}))
 }
 
 fn log_path(root: &Path) -> PathBuf {

@@ -19,5 +19,11 @@
 !/src/catalog.json
 !/src/english.json
 !/src/messages-en.json
-!/src/ui.html
-!/src/i18n.js
+!/.cargo/
+!/.cargo/config.toml
+!/src/fields.rs
+!/src/monitor.rs
+!/src/desktop.rs
+!/src/localize.rs
+!/src/window.rs
+!/src/raster.rs
