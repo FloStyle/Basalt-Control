@@ -16,7 +16,7 @@ Opening or closing the launcher leaves the server state unchanged. **Ctrl+F** se
 
 ## NemoChonk Nano 256K
 
-Select **Other profiles → NemoChonk Nano 256K · E2 FP8**. The preset requires a Basalt-Ada build with `mistral5` and [Mistral-5-Nano-Preview-MXFP4.basalt](https://huggingface.co/jesdga/Mistral-5-Nano-Basalt) in `models\`. Scan after adding the pack. Check the configuration before starting.
+Select **NemoChonk Nano · 256K E2 FP8**. The preset requires a Basalt-Ada build with `mistral5` and [Mistral-5-Nano-Preview-MXFP4.basalt](https://huggingface.co/jesdga/Mistral-5-Nano-Basalt) in `models\`. Scan after adding the pack. Check the configuration before starting.
 
 E2 is a starting point for a 12 GiB Ada GPU with 32 GiB of system RAM. It uses FP8 KV on the GPU, a 16 GiB expert RAM budget, 384 MiB of VRAM reserve and 1,120 expert cache slots. Vision and speculation are off. If the fixed cache does not fit, set **Expert cache** to `auto`. Changes stay local. Save under a new name to keep a separate variant.
 
@@ -35,7 +35,7 @@ Use this checklist to set up a Windows PC. Reuse compatible installations and mo
    .\bin\basalt.exe doctor
    ```
 
-4. **Install one model.** Reuse a compatible pack in `models\` or choose a [supported model](https://github.com/KurrynDev13/Basalt-Ada/blob/main/docs/models/index.md). For the built-in Official Basalt profiles, download [Qwen4 NVFP4 (34.4 GB)](https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt) with the following command. Keep the original filename. UD profiles require their own pack.
+4. **Install one model.** Reuse a compatible pack in `models\` or choose a [supported model](https://github.com/KurrynDev13/Basalt-Ada/blob/main/docs/models/index.md). For the built-in Official Basalt profiles, download [Qwen4 NVFP4 (34.4 GB)](https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt) with the following command. Keep the original filename.
 
    ```powershell
    uv tool run --from huggingface-hub hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir models
@@ -46,17 +46,19 @@ Use this checklist to set up a Windows PC. Reuse compatible installations and mo
 ## Reference
 
 <details>
-<summary>Qwen4 profiles</summary>
+<summary>Built-in profiles</summary>
 
-| Bundle | Context window | KV cache |
-| --- | --- | --- |
-| Official Basalt | 256K or 512K | NVFP4 |
-| UD v3.5 | 256K or 512K | NVFP4 |
-| UD v3.5 | 256K | K8V5 |
+| Model | Context | Reasoning | KV cache | Expert RAM |
+| --- | --- | --- | --- | --- |
+| Qwen4 official NVFP4 | 512K (default) | xhigh | NVFP4 | 12 GiB |
+| Qwen4 official NVFP4 | 256K | xhigh | NVFP4 | 12 GiB |
+| NemoChonk Nano MXFP4 | 256K | low | FP8 | 16 GiB |
 
-On a fresh installation, the launcher selects **Official Basalt 512K · NVFP4** if it finds `Qwen4-35B-A3B-NVFP4.basalt`. All five profiles use MTP with eight draft tokens, dynamic vision and an 8 GiB expert RAM budget. Adjust the budget to fit your system.
+On first launch, Basalt Control selects Qwen4 512K when the official pack is present. If only NemoChonk is installed, it selects Nano 256K. Existing local settings take priority.
 
-Quick profiles select the matching model and restore the profile’s advanced options. Personal profiles keep the selected model. Use **Other profiles** for personal profiles and the UD K8V5 variant.
+These text profiles reserve 384 MiB of VRAM and disable vision and disk conversation caching. Qwen4 uses MTP 8 and a 1 GiB checkpoint pool. Enable thinking in your client and leave the reasoning effort unchanged to use xhigh. Nano uses the E2 settings above. Check available memory before starting.
+
+Quick profiles select the matching model and restore its advanced options. Personal profiles keep the selected model. Other compatible packs remain available through manual configuration.
 
 </details>
 

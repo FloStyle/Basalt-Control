@@ -1,3 +1,4 @@
+use super::settings::{matches_profile, profile};
 use super::*;
 use egui::{Button, Color32 as C, Context as Gui, RichText as T, Ui, vec2};
 use std::{
@@ -225,26 +226,6 @@ fn display(name: &str, en: bool) -> String {
         name.into()
     }
 }
-fn profile(d: &mut Value, p: &Value) {
-    for key in [
-        "extra",
-        "maxContext",
-        "kv",
-        "spec",
-        "vision",
-        "residentExperts",
-        "residentBudgetGib",
-        "checkpointPoolMib",
-        "conversationCacheMib",
-        "vramReserveMib",
-    ] {
-        d[key] = p[key].clone();
-    }
-    if let Some(model) = p["modelFile"].as_str() {
-        d["models"] = json!([model]);
-        d["drafter"] = json!(settings::preset_drafter(p));
-    }
-}
 fn vision_label(value: &Value, en: bool) -> String {
     match value.as_str() {
         Some("dynamic") => tr(en, "dynamic", "dynamique").into(),
@@ -271,28 +252,6 @@ fn effective_summary(ui: &mut Ui, s: &Value, en: bool) {
             vision_label(&m["vision"], en)
         )));
     }
-}
-fn matches_profile(d: &Value, p: &Value) -> bool {
-    if settings::has_overrides(d) || upstream::active(d) {
-        return false;
-    }
-    [
-        "extra",
-        "maxContext",
-        "kv",
-        "spec",
-        "vision",
-        "residentExperts",
-        "residentBudgetGib",
-        "checkpointPoolMib",
-        "conversationCacheMib",
-        "vramReserveMib",
-    ]
-    .iter()
-    .all(|k| d[*k] == p[*k])
-        && (p["modelFile"].is_null()
-            || (d["drafter"] == settings::preset_drafter(p)
-                && rows(&d["models"]) == std::slice::from_ref(&p["modelFile"])))
 }
 fn rows(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
@@ -819,13 +778,13 @@ impl Launcher {
             ui.horizontal(|ui| {
                 title(ui, tr(en, "Quick profiles", "Profils rapides"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(small("NVFP4 · MTP"));
+                    ui.label(small("Qwen4 · Nano"));
                 });
             });
             ui.spacing_mut().item_spacing = vec2(6., 6.);
-            for (label, a, b) in [
-                (tr(en, "Official Basalt", "Basalt officiel"), 1, 0),
-                ("UD v3.5", 3, 4),
+            for (label, buttons) in [
+                (tr(en, "Official · xhigh", "Officiel · xhigh"), &[(1, "256 K"), (0, "512 K")][..]),
+                ("NemoChonk", &[(2, "256 K · E2 FP8")][..]),
             ] {
                 ui.horizontal(|ui| {
                     let w = ((ui.available_width() - 12.) / 3.55).floor();
@@ -838,14 +797,23 @@ impl Launcher {
                             ui.label(bold(label).size(12.));
                         },
                     );
-                    for (idx, ctx) in [(a, "256 K"), (b, "512 K")] {
+                    let w = if buttons.len() == 1 { 2. * w + 6. } else { w };
+                    for &(idx, ctx) in buttons {
                         if let Some(p) = ps.get(idx) {
                             let available = files.contains(&p["modelFile"]);
                             let tip = if available {
                                 format!(
                                     "{} · {}",
                                     display(string(p, "name"), en),
-                                    if idx == 1 || idx == 3 {
+                                    if idx < 2 && p["customized"] != true {
+                                        tr(
+                                            en,
+                                            "Text only, xhigh reasoning, 12 GiB expert budget. Turns off vision, the Qwen4 vector and disk caching.",
+                                            "Texte seul, raisonnement xhigh, 12 Gio pour les experts. Désactive la vision, le vecteur Qwen4 et le cache disque.",
+                                        )
+                                    } else if idx == 2 {
+                                        tr(en, "Mistral 5 Nano, text only. Uses FP8 KV and document checkpoints.", "Mistral 5 Nano, texte seul. Cache KV FP8 et points de reprise du document.")
+                                    } else if idx == 1 {
                                         tr(
                                             en,
                                             "Fast prefill for everyday tasks.",
@@ -888,19 +856,20 @@ impl Launcher {
             ui.add_space(3.);
             ui.spacing_mut().item_spacing.y = 9.;
             ui.spacing_mut().interact_size.y = 28.;
+            if ps.len() > 3 {
             egui::ComboBox::from_id_salt("others")
                 .width(ui.available_width())
-                .selected_text(if let Some(i) = active.filter(|i| *i == 2 || *i >= 5) {
+                .selected_text(if let Some(i) = active.filter(|i| *i >= 3) {
                     display(string(&ps[i], "name"), en)
                 } else {
                     format!(
                         "{} ({})",
                         tr(en, "Other profiles", "Autres profils"),
-                        ps.len().saturating_sub(4)
+                        ps.len().saturating_sub(3)
                     )
                 })
                 .show_ui(ui, |ui| {
-                    for (i, p) in ps.iter().enumerate().filter(|(i, _)| *i == 2 || *i >= 5) {
+                    for (i, p) in ps.iter().enumerate().skip(3) {
                         let ok = p["modelFile"].is_null() || files.contains(&p["modelFile"]);
                         if ui
                             .add_enabled(
@@ -921,6 +890,7 @@ impl Launcher {
                         }
                     }
                 });
+            }
             ui.horizontal(|ui| {
                 ui.spacing_mut().interact_size.y = 26.;
                 if ui
@@ -1588,7 +1558,7 @@ mod tests {
         let p = s["presets"][0].clone();
         profile(&mut s, &p);
         s["state"] = json!("stopped");
-        s["available"] = json!([p["modelFile"], s["presets"][3]["modelFile"]]);
+        s["available"] = json!([p["modelFile"], s["presets"][2]["modelFile"]]);
         let mut app = Launcher::new(ctx, 0);
         app.en = false;
         app.receive(s);
@@ -1700,7 +1670,7 @@ mod tests {
         let ctx = Gui::default();
         let mut app = example(&ctx);
         let file = "Mistral-5-Nano-Preview-MXFP4.basalt";
-        let p = app.state["presets"][5].clone();
+        let p = app.state["presets"][2].clone();
         assert_eq!(p["name"], "NemoChonk Nano 256K · E2 FP8");
         assert_eq!(p["builtin"], true);
         profile(&mut app.draft, &p);
@@ -1726,7 +1696,7 @@ mod tests {
         let c = settings::config(&app.draft);
         assert_eq!(
             c["engine"],
-            json!({"resident-budget-gib":16,"vram-reserve-mib":384,"expert-cache":1120,"prompt-cache-root":128})
+            json!({"conversation-cache-disk-mib":0,"resident-budget-gib":16,"vram-reserve-mib":384,"expert-cache":1120,"prompt-cache-root":128})
         );
         assert_eq!(c["models"][0]["alias"], "nano");
         assert_eq!(c["models"][0]["kv"], "fp8");
@@ -1742,12 +1712,12 @@ mod tests {
         let ctx = Gui::default();
         let mut app = example(&ctx);
         let before = app.draft.clone();
-        profile(&mut app.draft, &app.state["presets"][3]);
+        profile(&mut app.draft, &app.state["presets"][2]);
         for key in ["installDir", "apiKeyFile", "controlVectorFile", "port"] {
             assert_eq!(before[key], app.draft[key]);
         }
-        assert_eq!(app.draft["models"][0], app.state["presets"][3]["modelFile"]);
-        assert!(matches_profile(&app.draft, &app.state["presets"][3]));
+        assert_eq!(app.draft["models"][0], app.state["presets"][2]["modelFile"]);
+        assert!(matches_profile(&app.draft, &app.state["presets"][2]));
     }
 }
 

@@ -453,7 +453,8 @@ mod tests {
             assert_eq!(m["fit-max-tokens"], false);
         }
         assert!(c["server"]["temperature"].is_null());
-        let mut custom = settings::merge(&s)[0].clone();
+        let original = settings::merge(&s)[0].clone();
+        let mut custom = original.clone();
         custom["name"] = json!("Essai");
         custom["action"] = json!("save");
         custom["extra"] = s["extra"].clone();
@@ -462,7 +463,7 @@ mod tests {
             settings::merge(&s).as_array().unwrap().last().unwrap()["extra"],
             s["extra"]
         );
-        assert_eq!(settings::merge(&s)[0]["extra"], empty());
+        assert_eq!(settings::merge(&s)[0]["extra"], original["extra"]);
     }
     #[test]
     fn protected_and_invalid_fields_rejected() {

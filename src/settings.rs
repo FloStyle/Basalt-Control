@@ -1,7 +1,6 @@
 use super::*;
 use std::collections::HashSet;
 const OFFICIAL: &str = "Qwen4-35B-A3B-NVFP4.basalt";
-const UD: &str = "Qwen4-35B-A3B-UD-v3.5-Q4_K_XL-Q8attn-Ngram-BF16-DFlash2.basalt";
 const NANO: &str = "Mistral-5-Nano-Preview-MXFP4.basalt";
 pub const CONFIG: &str = "basalt-control-config.json";
 const KEYS: [&str; 10] = [
@@ -87,6 +86,18 @@ pub fn initialize() -> Result<()> {
     result
 }
 
+fn select_first_profile(s: &mut Value, files: &[String]) {
+    let ps = merge(s);
+    if let Some(p) = ps
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| files.iter().any(|file| p["modelFile"] == file.as_str()))
+    {
+        profile(s, p);
+    }
+}
+
 pub fn read() -> Result<Value> {
     let mut s = defaults();
     let mut path = settings_file();
@@ -112,13 +123,9 @@ pub fn read() -> Result<Value> {
         }
     }
     legacy(&mut s);
-    if first && root(&s).join("models").join(OFFICIAL).is_file() {
-        let p = merge(&s)[0].clone();
-        for k in KEYS {
-            s[k] = p[k].clone();
-        }
-        s["models"] = json!([OFFICIAL]);
-        s["drafter"] = json!("mtp");
+    if first {
+        let files = available(root(&s));
+        select_first_profile(&mut s, &files);
     }
     if let Some(ps) = s["presets"].as_array_mut() {
         ps.retain(|p| p["name"].is_string() && (p["builtin"] != true || p["customized"] == true));
@@ -284,7 +291,7 @@ pub fn config(s: &Value) -> Value {
         ("conversationCacheMib", "conversation-cache-disk-mib"),
         ("vramReserveMib", "vram-reserve-mib"),
     ] {
-        if s[k].as_u64().unwrap_or_default() > 0 {
+        if k == "conversationCacheMib" || s[k].as_u64().unwrap_or_default() > 0 {
             engine[flag] = s[k].clone()
         }
     }
@@ -306,35 +313,36 @@ pub fn config(s: &Value) -> Value {
 }
 pub fn merge(s: &Value) -> Value {
     let mut presets = vec![];
-    for (name, ctx, kv, vision, ram, reserve) in [
-        (
-            "Basalt officiel 512K · NVFP4",
-            524288,
-            "nvfp4",
-            "dynamic",
-            8,
-            400,
-        ),
-        (
-            "Basalt officiel 256K · NVFP4",
-            262144,
-            "nvfp4",
-            "dynamic",
-            8,
-            400,
-        ),
-        ("UD v3.5 256K · K8V5", 262144, "k8v5", "dynamic", 8, 400),
-        ("UD v3.5 256K · NVFP4", 262144, "nvfp4", "dynamic", 8, 400),
-        ("UD v3.5 512K · NVFP4", 524288, "nvfp4", "dynamic", 8, 400),
+    for (name, ctx) in [
+        ("Basalt officiel 512K · NVFP4 xhigh", 524288),
+        ("Basalt officiel 256K · NVFP4 xhigh", 262144),
     ] {
-        presets.push(json!({"extra":advanced::empty(),"name":name,"builtin":true,"maxContext":ctx,"kv":kv,"vision":vision,"residentBudgetGib":ram,"vramReserveMib":reserve,"spec":8,"residentExperts":true,"checkpointPoolMib":1024,"conversationCacheMib":16384}));
+        presets.push(json!({
+            "name": name,
+            "builtin": true,
+            "maxContext": ctx,
+            "kv": "nvfp4",
+            "vision": "off",
+            "spec": 8,
+            "residentExperts": true,
+            "residentBudgetGib": 12,
+            "vramReserveMib": 384,
+            "checkpointPoolMib": 1024,
+            "conversationCacheMib": 0,
+            "useControlVector": false,
+            "extra": {
+                "model": {"reasoning-effort": "xhigh"},
+                "engine": {},
+                "server": {"totals-file": "off"}
+            }
+        }));
     }
-    // Keep the five Qwen4 positions stable. The remaining profiles appear in Other profiles.
     presets.push(json!({
         "name": "NemoChonk Nano 256K · E2 FP8",
         "builtin": true,
         "maxContext": 262144,
         "kv": "fp8",
+        "useControlVector": false,
         "vision": "off",
         "spec": 1,
         "residentExperts": true,
@@ -361,6 +369,9 @@ pub fn merge(s: &Value) -> Value {
             .find(|x| string(x, "name").to_lowercase() == string(&p, "name").to_lowercase())
         {
             p["name"] = base["name"].clone();
+            if p["useControlVector"].is_null() {
+                p["useControlVector"] = base["useControlVector"].clone();
+            }
             p["builtin"] = json!(true);
             p["customized"] = json!(true);
             *base = p;
@@ -368,10 +379,7 @@ pub fn merge(s: &Value) -> Value {
             presets.push(p)
         }
     }
-    for (p, file) in presets
-        .iter_mut()
-        .zip([OFFICIAL, OFFICIAL, UD, UD, UD, NANO])
-    {
+    for (p, file) in presets.iter_mut().zip([OFFICIAL, OFFICIAL, NANO]) {
         p["modelFile"] = json!(file);
     }
     json!(presets)
@@ -388,20 +396,37 @@ pub fn has_overrides(s: &Value) -> bool {
                 .is_some_and(|o| o.keys().any(|key| key != "alias"))
         })
 }
+pub fn profile(s: &mut Value, p: &Value) {
+    for k in KEYS {
+        s[k] = p[k].clone();
+    }
+    if let Some(model) = p["modelFile"].as_str() {
+        s["models"] = json!([model]);
+        s["drafter"] = json!(preset_drafter(p));
+    }
+    // Neither quick profile family uses the Qwen4 NHT vector. Keep its path for later.
+    if let Some(enabled) = p["useControlVector"].as_bool() {
+        s["useControlVector"] = json!(enabled);
+    }
+}
+pub fn matches_profile(s: &Value, p: &Value) -> bool {
+    !upstream::active(s)
+        && !has_overrides(s)
+        && KEYS.iter().all(|k| p[*k] == s[*k])
+        && (p["useControlVector"].is_null() || s["useControlVector"] == p["useControlVector"])
+        && (p["modelFile"].is_null()
+            || (s["drafter"] == preset_drafter(p)
+                && s["models"].as_array().is_some_and(|models| {
+                    models.as_slice() == std::slice::from_ref(&p["modelFile"])
+                })))
+}
 pub fn apply_presets(s: &mut Value) {
     let ps = merge(s);
     s["activePreset"] = ps
         .as_array()
         .unwrap()
         .iter()
-        .find(|p| {
-            !upstream::active(s)
-                && !has_overrides(s)
-                && KEYS.iter().all(|k| p[*k] == s[*k])
-                && (p["modelFile"].is_null()
-                    || (s["models"] == json!([p["modelFile"]])
-                        && s["drafter"] == preset_drafter(p)))
-        })
+        .find(|p| matches_profile(s, p))
         .map(|p| p["name"].clone())
         .unwrap_or_default();
     s["presets"] = ps;
@@ -455,13 +480,10 @@ mod tests {
     fn paired_profiles() {
         let mut s = defaults();
         s["drafter"] = json!("mtp");
-        for (i, p) in merge(&s).as_array().unwrap().iter().take(5).enumerate() {
-            let file = if i < 2 { OFFICIAL } else { UD };
+        for (i, p) in merge(&s).as_array().unwrap().iter().enumerate() {
+            let file = if i == 2 { NANO } else { OFFICIAL };
             assert_eq!(p["modelFile"], file);
-            s["models"] = json!([file]);
-            for k in KEYS {
-                s[k] = p[k].clone();
-            }
+            profile(&mut s, p);
             let mut view = s.clone();
             apply_presets(&mut view);
             assert_eq!(view["activePreset"], p["name"]);
@@ -469,32 +491,83 @@ mod tests {
         }
     }
     #[test]
-    fn profiles_ud() {
-        assert_eq!(merge(&defaults()).as_array().unwrap().len(), 6);
-        let s = defaults();
-        for p in merge(&s).as_array().unwrap().iter().take(5) {
-            validate_options(p).unwrap();
-            assert_eq!(p["residentBudgetGib"], 8);
-            assert_eq!(p["spec"], 8);
-            assert_eq!(p["vision"], "dynamic");
+    fn official_xhigh_projection() {
+        let mut s = defaults();
+        let ps = merge(&s);
+        for (i, ctx) in [524288, 262144].into_iter().enumerate() {
+            let p = &ps[i];
+            s["useControlVector"] = json!(true);
+            s["controlVectorFile"] = json!("local.gguf");
+            profile(&mut s, p);
+            validate_options(&s).unwrap();
+            assert!(matches_profile(&s, p));
+            assert_eq!(s["controlVectorFile"], "local.gguf");
+            let cfg = config(&s);
+            assert_eq!(
+                cfg["models"],
+                json!([{
+                    "model": format!("models/{OFFICIAL}"),
+                    "alias":"Qwen4-35B-A3B-NVFP4", "max-context": ctx, "kv":"nvfp4",
+                    "drafter":"mtp", "spec":8, "vision":"off", "fit-max-tokens":true,
+                    "reasoning-effort":"xhigh"
+                }])
+            );
+            assert_eq!(
+                cfg["engine"],
+                json!({
+                    "resident-experts":true, "resident-budget-gib":12,
+                    "vram-reserve-mib":384, "checkpoint-pool-mib":1024,
+                    "conversation-cache-disk-mib":0
+                })
+            );
+            assert_eq!(cfg["server"]["totals-file"], "off");
+            s["useControlVector"] = json!(true);
+            assert!(!matches_profile(&s, p));
         }
+    }
+    #[test]
+    fn first_start_prefers_official_then_nano() {
+        let mut s = defaults();
+        let ps = merge(&s);
+        assert_eq!(ps.as_array().unwrap().len(), 3);
+        select_first_profile(&mut s, &[]);
+        assert!(s["models"].as_array().unwrap().is_empty());
+        select_first_profile(&mut s, &[NANO.into()]);
+        assert!(matches_profile(&s, &ps[2]));
+        select_first_profile(&mut s, &[NANO.into(), OFFICIAL.into()]);
+        assert!(matches_profile(&s, &ps[0]));
+    }
+    #[test]
+    fn switch_profiles_without_carrying_over_settings() {
+        let mut s = defaults();
+        let ps = merge(&s);
+        profile(&mut s, &ps[0]);
+        s["useControlVector"] = json!(true);
+        profile(&mut s, &ps[2]);
+        assert_eq!(s["useControlVector"], false);
+        assert_eq!(s["extra"]["model"]["reasoning-effort"], "low");
+        assert_eq!(s["checkpointPoolMib"], 0);
+        profile(&mut s, &ps[1]);
+        assert_eq!(s["extra"]["engine"], json!({}));
+        assert_eq!(s["extra"]["model"]["reasoning-effort"], "xhigh");
+        assert_eq!(s["drafter"], "mtp");
     }
     #[test]
     fn existing_nano_profile_merges_and_resets_to_e2() {
         let mut s = defaults();
-        let mut previous = merge(&s)[5].clone();
+        let mut previous = merge(&s)[2].clone();
         previous.as_object_mut().unwrap().remove("builtin");
         previous["name"] = json!("NemoChonk Nano 256K · E2 FP8");
         previous["residentBudgetGib"] = json!(12);
         s["presets"] = json!([previous]);
         let merged = merge(&s);
-        assert_eq!(merged.as_array().unwrap().len(), 6);
+        assert_eq!(merged.as_array().unwrap().len(), 3);
         assert_eq!(merged[0]["modelFile"], OFFICIAL);
-        assert_eq!(merged[5]["modelFile"], NANO);
-        assert_eq!(merged[5]["residentBudgetGib"], 12);
-        assert_eq!(merged[5]["customized"], true);
+        assert_eq!(merged[2]["modelFile"], NANO);
+        assert_eq!(merged[2]["residentBudgetGib"], 12);
+        assert_eq!(merged[2]["customized"], true);
         edit_preset(&mut s, &json!({"action":"delete","name":previous["name"]})).unwrap();
-        assert_eq!(merge(&s)[5]["residentBudgetGib"], 16);
+        assert_eq!(merge(&s)[2]["residentBudgetGib"], 16);
     }
     #[test]
     fn settings_projection() {

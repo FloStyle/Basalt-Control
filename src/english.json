@@ -249,7 +249,7 @@
   ],
   "ple-io": [
     "PLE access",
-    "Use direct to read rows from SSD or ram to pin the full table in memory. Keep direct for UD BF16."
+    "Use direct to read rows from SSD or ram to pin the full table in memory."
   ],
   "ple-row-cache": [
     "PLE row cache",

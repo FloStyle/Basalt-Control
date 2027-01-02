@@ -249,7 +249,7 @@
   ],
   "ple-io": [
     "Lecture des N-grammes",
-    "Le mode direct lit les lignes utiles sur SSD. Le mode ram immobilise la table entière en mémoire. Garder direct pour UD BF16."
+    "Le mode direct lit les lignes utiles sur SSD. Le mode ram immobilise la table entière en mémoire."
   ],
   "ple-row-cache": [
     "Lignes N-grammes en cache",
