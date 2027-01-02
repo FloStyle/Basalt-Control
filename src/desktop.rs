@@ -242,7 +242,7 @@ fn profile(d: &mut Value, p: &Value) {
     }
     if let Some(model) = p["modelFile"].as_str() {
         d["models"] = json!([model]);
-        d["drafter"] = json!("mtp");
+        d["drafter"] = json!(settings::preset_drafter(p));
     }
 }
 fn vision_label(value: &Value, en: bool) -> String {
@@ -291,7 +291,7 @@ fn matches_profile(d: &Value, p: &Value) -> bool {
     .iter()
     .all(|k| d[*k] == p[*k])
         && (p["modelFile"].is_null()
-            || (d["drafter"] == "mtp"
+            || (d["drafter"] == settings::preset_drafter(p)
                 && rows(&d["models"]) == std::slice::from_ref(&p["modelFile"])))
 }
 fn rows(v: &Value) -> &[Value] {
@@ -1690,6 +1690,32 @@ mod tests {
         assert_eq!(vision_label(&json!("0"), false), "GPU 0");
         assert_eq!(vision_label(&json!(1), true), "GPU 1");
         frame(&ctx, &mut app, vec![]);
+    }
+    #[test]
+    fn nano_profile_roundtrip() {
+        let ctx = Gui::default();
+        let mut app = example(&ctx);
+        let mut s = settings::defaults();
+        let file = "Mistral-5-Nano-Preview-MXFP4.basalt";
+        s["presets"] = json!([{"name":"Nano test","modelFile":file,"kv":"fp8","spec":1,"maxContext":262144,"vision":"off","residentExperts":true,"residentBudgetGib":16,"vramReserveMib":384,"extra":{"model":{"reasoning-effort":"low"},"engine":{"expert-cache":"1120","prompt-cache-root":128},"server":{"totals-file":"off"}}}]);
+        let p = settings::merge(&s)[5].clone();
+        app.draft["modelOverrides"][file] = json!({"alias":"nano"});
+        profile(&mut app.draft, &p);
+        assert!(matches_profile(&app.draft, &p));
+        settings::validate_options(&app.draft).unwrap();
+        let c = settings::config(&app.draft);
+        assert_eq!(
+            c["engine"],
+            json!({"resident-budget-gib":16,"vram-reserve-mib":384,"expert-cache":1120,"prompt-cache-root":128})
+        );
+        assert_eq!(c["models"][0]["alias"], "nano");
+        assert_eq!(c["models"][0]["kv"], "fp8");
+        assert!(c["models"][0].get("drafter").is_none());
+        profile(&mut app.draft, &app.state["presets"][0]);
+        assert_eq!(
+            settings::config(&app.draft)["engine"]["resident-experts"],
+            true
+        );
     }
     #[test]
     fn profile_does_not_replace_local_paths() {

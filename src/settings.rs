@@ -247,13 +247,33 @@ pub fn validate(s: &Value) -> Result<()> {
     );
     Ok(())
 }
+pub fn is_nano(file: &str) -> bool {
+    let lower = file.to_ascii_lowercase();
+    lower.starts_with("mistral-5-nano-") || lower.starts_with("nemochonk-nano-")
+}
+pub fn preset_drafter(p: &Value) -> &'static str {
+    if is_nano(string(p, "modelFile")) {
+        "auto"
+    } else {
+        "mtp"
+    }
+}
 pub fn config(s: &Value) -> Value {
     if upstream::active(s) {
         return upstream::parse(string(s, "upstreamJson")).unwrap_or(Value::Null);
     }
     let mut engine = json!({});
     if s["residentExperts"] == true {
-        engine["resident-experts"] = json!(true);
+        // Mistral 5 manages residency automatically and accepts the RAM budget alone.
+        if !s["models"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .any(is_nano)
+        {
+            engine["resident-experts"] = json!(true);
+        }
         if s["residentBudgetGib"].as_f64().unwrap_or_default() > 0.0 {
             engine["resident-budget-gib"] = s["residentBudgetGib"].clone()
         }
@@ -342,7 +362,7 @@ pub fn has_overrides(s: &Value) -> bool {
         .any(|file| {
             s["modelOverrides"][file]
                 .as_object()
-                .is_some_and(|o| !o.is_empty())
+                .is_some_and(|o| o.keys().any(|key| key != "alias"))
         })
 }
 pub fn apply_presets(s: &mut Value) {
@@ -356,7 +376,8 @@ pub fn apply_presets(s: &mut Value) {
                 && !has_overrides(s)
                 && KEYS.iter().all(|k| p[*k] == s[*k])
                 && (p["modelFile"].is_null()
-                    || (s["models"] == json!([p["modelFile"]]) && s["drafter"] == "mtp"))
+                    || (s["models"] == json!([p["modelFile"]])
+                        && s["drafter"] == preset_drafter(p)))
         })
         .map(|p| p["name"].clone())
         .unwrap_or_default();

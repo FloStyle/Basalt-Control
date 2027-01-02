@@ -307,7 +307,11 @@ pub fn apply(s: &Value, config: &mut Value) {
                     entry[key] = v.clone();
                 }
             } else {
-                config[scope][key] = if multiple(key) {
+                config[scope][key] = if key == "expert-cache"
+                    && let Some(count) = v.as_str().and_then(|n| n.parse::<u64>().ok())
+                {
+                    json!(count)
+                } else if multiple(key) {
                     json!(list(v).collect::<Vec<_>>())
                 } else {
                     v.clone()
