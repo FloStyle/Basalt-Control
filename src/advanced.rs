@@ -429,7 +429,12 @@ mod tests {
             for rule in RULES.iter().filter(|r| r["category"] == "diagnostics") {
                 let key = string(rule, "key");
                 for section in [&config["engine"], &config["server"], &config["models"][0]] {
-                    assert!(section.get(key).is_none(), "{key}");
+                    // Explicitly turning off persistent counters is also safe.
+                    assert!(
+                        section.get(key).is_none()
+                            || (key == "totals-file" && section[key] == "off"),
+                        "{key}"
+                    );
                 }
             }
         }

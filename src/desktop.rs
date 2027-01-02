@@ -910,7 +910,11 @@ impl Launcher {
                                     display(string(p, "name"), en),
                                 ),
                             )
-                            .on_disabled_hover_text(tr(en, "Missing model", "Modèle absent"))
+                            .on_disabled_hover_text(format!(
+                                "{} · {}",
+                                tr(en, "Missing model", "Modèle absent"),
+                                string(p, "modelFile")
+                            ))
                             .clicked()
                         {
                             choice = Some(i)
@@ -1695,10 +1699,26 @@ mod tests {
     fn nano_profile_roundtrip() {
         let ctx = Gui::default();
         let mut app = example(&ctx);
-        let mut s = settings::defaults();
         let file = "Mistral-5-Nano-Preview-MXFP4.basalt";
-        s["presets"] = json!([{"name":"Nano test","modelFile":file,"kv":"fp8","spec":1,"maxContext":262144,"vision":"off","residentExperts":true,"residentBudgetGib":16,"vramReserveMib":384,"extra":{"model":{"reasoning-effort":"low"},"engine":{"expert-cache":"1120","prompt-cache-root":128},"server":{"totals-file":"off"}}}]);
-        let p = settings::merge(&s)[5].clone();
+        let p = app.state["presets"][5].clone();
+        assert_eq!(p["name"], "NemoChonk Nano 256K · E2 FP8");
+        assert_eq!(p["builtin"], true);
+        profile(&mut app.draft, &p);
+        let base = settings::config(&app.draft);
+        assert_eq!(
+            base["models"],
+            json!([{
+                "model": format!("models/{file}"),
+                "alias": "Mistral-5-Nano-Preview-MXFP4",
+                "max-context": 262144,
+                "kv": "fp8",
+                "vision": "off",
+                "fit-max-tokens": true,
+                "spec": 1,
+                "reasoning-effort": "low"
+            }])
+        );
+        assert_eq!(base["server"]["totals-file"], "off");
         app.draft["modelOverrides"][file] = json!({"alias":"nano"});
         profile(&mut app.draft, &p);
         assert!(matches_profile(&app.draft, &p));

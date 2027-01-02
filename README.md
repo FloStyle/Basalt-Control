@@ -14,6 +14,14 @@ The launcher runs on its own. Inference requires Basalt-Ada and one compatible `
 
 Opening or closing the launcher leaves the server state unchanged. **Ctrl+F** searches settings. **Ctrl+E** exports JSON.
 
+## NemoChonk Nano 256K
+
+Select **Other profiles → NemoChonk Nano 256K · E2 FP8**. The preset requires a Basalt-Ada build with `mistral5` and [Mistral-5-Nano-Preview-MXFP4.basalt](https://huggingface.co/jesdga/Mistral-5-Nano-Basalt) in `models\`. Scan after adding the pack. Check the configuration before starting.
+
+E2 is a starting point for a 12 GiB Ada GPU with 32 GiB of system RAM. It uses FP8 KV on the GPU, a 16 GiB expert RAM budget, 384 MiB of VRAM reserve and 1,120 expert cache slots. Vision and speculation are off. If the fixed cache does not fit, set **Expert cache** to `auto`. Changes stay local. Save under a new name to keep a separate variant.
+
+For repeated questions, keep the same text session open and repeat the exact document followed by a short question on its own final line. E2 uses `prompt-cache-root = 128` to enable Mistral 5 document checkpoints. Verify reuse via `usage.prompt_tokens_details.cached_tokens`.
+
 ## Agent
 
 Use this checklist to set up a Windows PC. Reuse compatible installations and models. Preserve local settings and ask before large downloads or driver changes. Leave the server stopped unless the user asks to start it.

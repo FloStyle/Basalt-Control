@@ -2,6 +2,7 @@ use super::*;
 use std::collections::HashSet;
 const OFFICIAL: &str = "Qwen4-35B-A3B-NVFP4.basalt";
 const UD: &str = "Qwen4-35B-A3B-UD-v3.5-Q4_K_XL-Q8attn-Ngram-BF16-DFlash2.basalt";
+const NANO: &str = "Mistral-5-Nano-Preview-MXFP4.basalt";
 pub const CONFIG: &str = "basalt-control-config.json";
 const KEYS: [&str; 10] = [
     "extra",
@@ -328,6 +329,25 @@ pub fn merge(s: &Value) -> Value {
     ] {
         presets.push(json!({"extra":advanced::empty(),"name":name,"builtin":true,"maxContext":ctx,"kv":kv,"vision":vision,"residentBudgetGib":ram,"vramReserveMib":reserve,"spec":8,"residentExperts":true,"checkpointPoolMib":1024,"conversationCacheMib":16384}));
     }
+    // Keep the five Qwen4 positions stable. The remaining profiles appear in Other profiles.
+    presets.push(json!({
+        "name": "NemoChonk Nano 256K · E2 FP8",
+        "builtin": true,
+        "maxContext": 262144,
+        "kv": "fp8",
+        "vision": "off",
+        "spec": 1,
+        "residentExperts": true,
+        "residentBudgetGib": 16,
+        "vramReserveMib": 384,
+        "checkpointPoolMib": 0,
+        "conversationCacheMib": 0,
+        "extra": {
+            "model": {"reasoning-effort": "low"},
+            "engine": {"expert-cache": "1120", "prompt-cache-root": 128},
+            "server": {"totals-file": "off"}
+        }
+    }));
     for custom in s["presets"].as_array().into_iter().flatten() {
         let mut p = custom.clone();
         let d = defaults();
@@ -348,7 +368,10 @@ pub fn merge(s: &Value) -> Value {
             presets.push(p)
         }
     }
-    for (p, file) in presets.iter_mut().zip([OFFICIAL, OFFICIAL, UD, UD, UD]) {
+    for (p, file) in presets
+        .iter_mut()
+        .zip([OFFICIAL, OFFICIAL, UD, UD, UD, NANO])
+    {
         p["modelFile"] = json!(file);
     }
     json!(presets)
@@ -447,7 +470,7 @@ mod tests {
     }
     #[test]
     fn profiles_ud() {
-        assert_eq!(merge(&defaults()).as_array().unwrap().len(), 5);
+        assert_eq!(merge(&defaults()).as_array().unwrap().len(), 6);
         let s = defaults();
         for p in merge(&s).as_array().unwrap().iter().take(5) {
             validate_options(p).unwrap();
@@ -455,6 +478,23 @@ mod tests {
             assert_eq!(p["spec"], 8);
             assert_eq!(p["vision"], "dynamic");
         }
+    }
+    #[test]
+    fn existing_nano_profile_merges_and_resets_to_e2() {
+        let mut s = defaults();
+        let mut previous = merge(&s)[5].clone();
+        previous.as_object_mut().unwrap().remove("builtin");
+        previous["name"] = json!("NemoChonk Nano 256K · E2 FP8");
+        previous["residentBudgetGib"] = json!(12);
+        s["presets"] = json!([previous]);
+        let merged = merge(&s);
+        assert_eq!(merged.as_array().unwrap().len(), 6);
+        assert_eq!(merged[0]["modelFile"], OFFICIAL);
+        assert_eq!(merged[5]["modelFile"], NANO);
+        assert_eq!(merged[5]["residentBudgetGib"], 12);
+        assert_eq!(merged[5]["customized"], true);
+        edit_preset(&mut s, &json!({"action":"delete","name":previous["name"]})).unwrap();
+        assert_eq!(merge(&s)[5]["residentBudgetGib"], 16);
     }
     #[test]
     fn settings_projection() {
