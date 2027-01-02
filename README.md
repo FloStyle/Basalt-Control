@@ -34,7 +34,7 @@ Choose a quick profile, select **Start harness**, pick a project folder and choo
 
 Install only the clients you use. Overrides accept absolute paths. Restart the launcher after changing them.
 
-- **Claude Code** opens in a separate console with its own local settings. Override the per-user installation with `BASALT_CLAUDE_EXE`.
+- **Claude Code** opens in a separate console with its own local settings. Basalt Control starts new Claude Code sessions in `acceptEdits` mode. Claude Code automatically approves file edits within the selected project. Some shell commands still require confirmation. Override the per-user installation with `BASALT_CLAUDE_EXE`.
 - **DeepSeek Harness** needs the [focus plugin](integrations/dsh-basalt-focus). Copy the plugin folder to `profiles/desktop/node_modules/` under the DSH home, merge the provided Cordis patch into the desktop profile, configure the providers above and restart DSH. Use `BASALT_DSH_EXE` and `BASALT_DSH_HOME` for custom locations. Both applications must see the same DSH home.
 - **Open WebUI** needs a local installation with a Python `.venv`, `psutil`, `requests`, `data/webui.db` and `.webui_secret_key`. Set `BASALT_WEBUI_HOME` if the installation is outside the default sibling folder named `open-webui`. Create the presets above using the local OpenAI-compatible endpoint on port 8082 with the `/v1` suffix. Install Open Terminal with `uv tool install open-terminal` or set `BASALT_OPEN_TERMINAL_EXE`. Add an enabled machine at `http://127.0.0.1:8001` with a bearer key matching `.open_terminal_key` in the WebUI folder. Keep the key private.
 

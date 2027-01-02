@@ -612,8 +612,8 @@ impl Launcher {
                         "Claude Code",
                         tr(
                             en,
-                            "Open a terminal in this project with the local model.",
-                            "Ouvrir un terminal dans ce projet avec le modèle local.",
+                            "Claude Code opens with the local model in acceptEdits mode. Project file edits are approved automatically. Some commands still require confirmation.",
+                            "Claude Code utilise le modèle local en mode acceptEdits. Les modifications des fichiers du projet sont approuvées automatiquement. Certaines commandes demandent encore confirmation.",
                         ),
                     ),
                     (

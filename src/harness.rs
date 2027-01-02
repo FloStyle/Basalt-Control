@@ -146,7 +146,7 @@ fn claude(exe: &Path, folder: &Path, p: &Profile, url: &str, key: Option<String>
             "user",
             "--strict-mcp-config",
             "--permission-mode",
-            "default",
+            "acceptEdits",
             "--model",
             p.alias,
             "--effort",
