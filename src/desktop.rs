@@ -283,6 +283,7 @@ pub struct Launcher {
     poll: Option<Reply>,
     task: Option<(&'static str, Reply)>,
     dialog: Option<Dialog>,
+    project_folder: Option<String>,
     name: String,
     notice: Option<(String, bool, Instant)>,
 }
@@ -320,11 +321,15 @@ impl Launcher {
             poll: None,
             task: None,
             dialog: None,
+            project_folder: None,
             name: String::new(),
             notice: None,
         }
     }
     pub fn request_close(&mut self) {
+        if self.project_folder.take().is_some() {
+            return;
+        }
         if self.stopped() && self.dirty() {
             self.dialog = Some(Dialog::Close);
         } else {
@@ -368,7 +373,9 @@ impl Launcher {
         self.poll = None;
         let owner = self.owner;
         let reply = background(ctx, move || {
-            if a == "run" {
+            if a == "pick-project" {
+                Ok(serde_json::to_value(crate::harness::pick_folder(owner)?)?)
+            } else if a == "run" {
                 handle("settings", &b, owner)?;
                 handle("start", &json!({}), owner)
             } else {
@@ -405,6 +412,11 @@ impl Launcher {
                     Err(e) => self.notify(&localize::error(&format!("{e:#}"), en), true),
                     Ok(data) => {
                         let msg = match a {
+                            "pick-project" => {
+                                self.project_folder = data.as_str().map(str::to_owned);
+                                ""
+                            }
+                            "harness" => tr(en, "Harness launched", "Harnais lancé"),
                             "import" => {
                                 if let Some(raw) = data["raw"].as_str() {
                                     self.draft["upstreamJson"] = json!(raw);
@@ -509,6 +521,127 @@ impl Launcher {
         };
         self.send(ctx, action, d)
     }
+    fn harness_blocked(&self) -> Option<&'static str> {
+        if self.dirty()
+            && (!self.stopped()
+                || !self.fields.valid()
+                || !rows(&self.state["presets"])
+                    .iter()
+                    .take(3)
+                    .any(|p| matches_profile(&self.draft, p)))
+        {
+            Some(tr(
+                self.en,
+                "Save your changes first.",
+                "Enregistrez d’abord les modifications.",
+            ))
+        } else if upstream::active(&self.draft) || rows(&self.draft["models"]).len() != 1 {
+            Some(tr(
+                self.en,
+                "Select a single Qwen4 or Nano quick profile.",
+                "Sélectionnez un seul profil rapide Qwen4 ou Nano.",
+            ))
+        } else {
+            None
+        }
+    }
+
+    fn choose_harness(&mut self, ctx: &Gui) {
+        let Some(folder) = self.project_folder.as_deref() else {
+            return;
+        };
+        let en = self.en;
+        let mut client = None;
+        let mut cancel = false;
+        let response = egui::Modal::new(egui::Id::new("choose-harness")).show(ctx, |ui| {
+            ui.set_width(398.);
+            title(ui, tr(en, "Choose a harness", "Choisir un harnais"));
+            ui.add(egui::Label::new(small(folder)).truncate())
+                .on_hover_text(folder);
+            if let Some(reason) = self.harness_blocked() {
+                ui.label(T::new(reason).color(RED));
+            } else {
+                let cfg = settings::config(&self.draft);
+                let model = &cfg["models"][0];
+                let summary = format!(
+                    "{}  ·  {} tokens  ·  {}",
+                    string(model, "alias"),
+                    digits(&model["max-context"], en),
+                    model["reasoning-effort"].as_str().unwrap_or("auto")
+                );
+                ui.add(egui::Label::new(bold(&summary)).truncate())
+                    .on_hover_text(&summary);
+                if self.dirty() {
+                    ui.label(tr(
+                        en,
+                        "Choosing a client saves these settings and starts Basalt.",
+                        "Choisir un client enregistre ces réglages et démarre Basalt.",
+                    ));
+                } else {
+                    ui.label(tr(
+                    en,
+                    "Basalt Control starts the server if needed, then opens the selected client.",
+                    "Basalt Control démarre le serveur si nécessaire, puis ouvre le client choisi.",
+                ));
+                }
+                for (id, name, tip) in [
+                    (
+                        "dsh",
+                        "DeepSeek Harness",
+                        tr(
+                            en,
+                            "Open the project with the standard local agent.",
+                            "Ouvrir le projet avec l’agent local standard.",
+                        ),
+                    ),
+                    (
+                        "claude",
+                        "Claude Code",
+                        tr(
+                            en,
+                            "Open a terminal in this project with the local model.",
+                            "Ouvrir un terminal dans ce projet avec le modèle local.",
+                        ),
+                    ),
+                    (
+                        "webui",
+                        "Open WebUI",
+                        tr(
+                            en,
+                            "Start Open Terminal and open a chat in this folder. Commands run under your account.",
+                            "Lance Open Terminal et ouvre un chat dans ce dossier. Les commandes utilisent ton compte.",
+                        ),
+                    ),
+                ] {
+                    if ui
+                        .add_sized([ui.available_width(), 32.], Button::new(name))
+                        .on_hover_text(tip)
+                        .clicked()
+                    {
+                        client = Some(id);
+                    }
+                }
+                ui.label(small(tr(
+                    en,
+                    "Open WebUI + Terminal can run commands as you.",
+                    "Open WebUI + Terminal peut exécuter des commandes avec ton compte.",
+                )));
+            }
+            cancel = ui.button(tr(en, "Cancel", "Annuler")).clicked();
+        });
+        if cancel || response.should_close() {
+            self.project_folder = None;
+        } else if let Some(client) = client {
+            let folder = self.project_folder.take();
+            let draft = self.dirty().then(|| self.draft.clone());
+            self.send(
+                ctx,
+                "harness",
+                json!({"client":client, "folder":folder,"draft":draft}),
+            );
+        }
+    }
+
     fn header(&mut self, ui: &mut Ui) {
         let en = self.en;
         let ctx = ui.ctx().clone();
@@ -517,9 +650,10 @@ impl Launcher {
             ui.allocate_exact_size(vec2(ui.available_width(), 43.), egui::Sense::hover());
         let p = ui.painter().clone();
         let point = |x: f32, y: f32| bar.min + vec2(x, y);
-        let narrow = bar.width() < 1010.;
+        let compact = bar.width() < 1010.;
+        let narrow = bar.width() < 1120.;
         let mut x = 0.;
-        if bar.width() > 920. {
+        if !compact {
             for (pts, col) in [
                 ([(2, 14), (12, 9), (12, 35), (2, 30)], 153),
                 ([(15, 5), (25, 0), (25, 37), (15, 42)], 238),
@@ -628,6 +762,29 @@ impl Launcher {
                 WHITE,
             );
         }
+        let r = next(if en { 108. } else { 124. });
+        let blocked = self.harness_blocked();
+        let tip = blocked.unwrap_or_else(|| tr(en,
+            "Choose a project folder, then a client. Basalt Control starts the local server if needed.",
+            "Choisissez un dossier, puis un client. Basalt Control démarre le serveur local si nécessaire."));
+        let button = ui.put(
+            r,
+            Button::new(" ").fill(if blocked.is_some() {
+                gray(40)
+            } else {
+                gray(48)
+            }),
+        );
+        if button.on_hover_text(tip).clicked() && blocked.is_none() {
+            self.send(&ctx, "pick-project", Value::Null);
+        }
+        p.text(
+            r.center(),
+            egui::Align2::CENTER_CENTER,
+            tr(en, "Start harness", "Lancer un harnais"),
+            egui::FontId::new(12.5, semi()),
+            if blocked.is_some() { gray(131) } else { WHITE },
+        );
         let r = next(if narrow {
             112.
         } else if en {
@@ -680,7 +837,7 @@ impl Launcher {
             );
         }
         let stopped = stopped || self.state["webDisabled"] == true;
-        let r = next(if en { 84. } else { 116. });
+        let r = next(if en || compact { 84. } else { 116. });
         if ui
             .put(
                 r,
@@ -694,18 +851,32 @@ impl Launcher {
         p.text(
             r.center(),
             egui::Align2::CENTER_CENTER,
-            tr(en, "Web UI ↗", "Interface web ↗"),
+            tr(en || compact, "Web UI ↗", "Interface web ↗"),
             egui::FontId::new(12.5, semi()),
             if stopped { gray(131) } else { WHITE },
         );
-        let r = next(if en { 134. } else { 137. });
-        if ui.put(r, Button::new(" ")).clicked() {
+        let r = next(if compact {
+            95.
+        } else if en {
+            134.
+        } else {
+            137.
+        });
+        if ui
+            .put(r, Button::new(" "))
+            .on_hover_text(tr(en, "Copy API URL", "Copier l’URL API"))
+            .clicked()
+        {
             self.send(&ctx, "copy", json!({}))
         }
         p.text(
             r.left_center() + vec2(32., 0.),
             left,
-            tr(en, "Copy API URL", "Copier l’URL API"),
+            if compact {
+                tr(en, "Copy URL", "Copier URL")
+            } else {
+                tr(en, "Copy API URL", "Copier l’URL API")
+            },
             egui::FontId::new(12.5, semi()),
             WHITE,
         );
@@ -1337,7 +1508,7 @@ impl Launcher {
     pub fn draw(&mut self, ctx: &Gui) {
         let en = self.en;
         let ready = self.task.is_none() && !self.state.is_null();
-        if ready && self.dialog.is_none() {
+        if ready && self.dialog.is_none() && self.project_folder.is_none() {
             if ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::E)) {
                 self.submit(ctx, "export")
             }
@@ -1406,7 +1577,9 @@ impl Launcher {
                             ui.label(small(v));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let summary = if stopped {
+                            let summary = if matches!(self.task, Some(("harness", _))) {
+                                tr(en, "Waiting for Basalt and launching the harness…", "Attente de Basalt et lancement du harnais…").to_owned()
+                            } else if stopped {
                                 format!(
                                     "{} · {}",
                                     tr(en, "Local server", "Serveur local"),
@@ -1522,6 +1695,7 @@ impl Launcher {
             }
         }
         self.modal(ctx);
+        self.choose_harness(ctx);
     }
 }
 pub fn smoke() -> Result<()> {
@@ -1594,6 +1768,33 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn harness_picker_is_passive_until_a_client_is_selected() {
+        let ctx = Gui::default();
+        let mut app = example(&ctx);
+        assert!(app.harness_blocked().is_none());
+        app.project_folder = Some(r"C:\Projects\Test 01".into());
+        let saved = app.draft.clone();
+        for en in [false, true] {
+            app.en = en;
+            frame(&ctx, &mut app, vec![]);
+            assert!(app.task.is_none());
+            assert_eq!(app.draft, saved);
+        }
+        app.request_close();
+        assert!(app.project_folder.is_none() && !app.exit_ready);
+        app.draft["maxContext"] = json!(262144);
+        assert!(app.harness_blocked().is_none());
+        app.draft["maxContext"] = json!(4096);
+        assert!(app.harness_blocked().is_some());
+        app.restore();
+        app.state["state"] = json!("ready");
+        assert!(app.harness_blocked().is_none());
+        app.state["upstreamJson"] = json!("{}");
+        app.restore();
+        assert!(app.harness_blocked().is_some());
+    }
+
     #[test]
     fn original_layout_profile_and_tabs() {
         let ctx = Gui::default();

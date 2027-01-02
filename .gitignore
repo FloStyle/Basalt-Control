@@ -36,3 +36,12 @@
 !/tools/
 !/tools/check_upstream.py
 !/src/visual_tests.rs
+!/src/harness.rs
+!/integrations/
+!/integrations/dsh-basalt-focus/
+!/integrations/dsh-basalt-focus/client.js
+!/integrations/dsh-basalt-focus/index.js
+!/integrations/dsh-basalt-focus/cordis.patch.yml
+!/integrations/dsh-basalt-focus/package.json
+
+!/src/web_terminal.py

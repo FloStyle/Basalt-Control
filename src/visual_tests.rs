@@ -49,7 +49,14 @@ fn visual_snapshots() -> Result<()> {
     ] {
         let scale = percent as f32 / 100.;
         let size = vec2(width as f32, height as f32) / scale;
-        for mode in ["basics", "advanced", "json", "overrides", "close"] {
+        for mode in [
+            "basics",
+            "advanced",
+            "json",
+            "overrides",
+            "close",
+            "harness",
+        ] {
             let ctx = Gui::default();
             let mut app = tests::example(&ctx);
             app.en = lang == "en";
@@ -68,6 +75,9 @@ fn visual_snapshots() -> Result<()> {
             }
             if mode == "close" {
                 app.request_close();
+            }
+            if mode == "harness" {
+                app.project_folder = Some(r"C:\Projects\Rust demo".into());
             }
             let before = app.draft.clone();
             let mut painter = Raster::default();

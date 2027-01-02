@@ -84,7 +84,7 @@ pub fn api(s: &Value, path: &str, body: Option<Value>) -> Result<Value, String> 
 fn base(s: &Value) -> Result<String> {
     network::url(s, false)
 }
-fn start(s: &Value) -> Result<Value> {
+pub(crate) fn start(s: &Value) -> Result<Value> {
     advanced::check(s)?;
     let dir = root(s);
     ensure!(
@@ -257,6 +257,14 @@ pub fn handle(a: &str, b: &Value, owner: isize) -> Result<Value> {
             write_backup(&settings_file(), &serde_json::to_vec_pretty(&s)?)?;
             apply_presets(&mut s);
             Ok(s)
+        }
+        "harness" => {
+            if b["draft"].is_object() {
+                let next = with_draft(&s, &b["draft"])?;
+                crate::harness::launch(&next, b)
+            } else {
+                crate::harness::launch(&s, b)
+            }
         }
         "start" => start(&s),
         "stop" => {

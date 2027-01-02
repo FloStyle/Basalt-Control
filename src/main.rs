@@ -11,6 +11,7 @@ mod adapters;
 mod advanced;
 mod app;
 mod export_config;
+mod harness;
 mod metrics;
 mod network;
 mod process;

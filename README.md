@@ -22,6 +22,24 @@ E2 is a starting point for a 12 GiB Ada GPU with 32 GiB of system RAM. It uses F
 
 For repeated questions, keep the same text session open and repeat the exact document followed by a short question on its own final line. E2 uses `prompt-cache-root = 128` to enable Mistral 5 document checkpoints. Verify reuse via `usage.prompt_tokens_details.cached_tokens`.
 
+## Start harness
+
+Choose a quick profile, select **Start harness**, pick a project folder and choose a client. Basalt Control checks the local server on port 8082 before opening the client. Only Claude Code supports a custom API key in this workflow.
+
+| Profile | Model alias | Effort | DeepSeek Harness provider | Open WebUI preset ID |
+| --- | --- | --- | --- | --- |
+| Qwen4 512K | Qwen4-35B-A3B-NVFP4 | xhigh | basalt | basalt-qwen4-512k |
+| Qwen4 256K | Qwen4-35B-A3B-NVFP4 | xhigh | basalt-256 | basalt-qwen4-256k |
+| NemoChonk 256K | nano | low | basalt-nano | basalt-nano-256k |
+
+Install only the clients you use. Overrides accept absolute paths. Restart the launcher after changing them.
+
+- **Claude Code** opens in a separate console with its own local settings. Override the per-user installation with `BASALT_CLAUDE_EXE`.
+- **DeepSeek Harness** needs the [focus plugin](integrations/dsh-basalt-focus). Copy the plugin folder to `profiles/desktop/node_modules/` under the DSH home, merge the provided Cordis patch into the desktop profile, configure the providers above and restart DSH. Use `BASALT_DSH_EXE` and `BASALT_DSH_HOME` for custom locations. Both applications must see the same DSH home.
+- **Open WebUI** needs a local installation with a Python `.venv`, `psutil`, `requests`, `data/webui.db` and `.webui_secret_key`. Set `BASALT_WEBUI_HOME` if the installation is outside the default sibling folder named `open-webui`. Create the presets above using the local OpenAI-compatible endpoint on port 8082 with the `/v1` suffix. Install Open Terminal with `uv tool install open-terminal` or set `BASALT_OPEN_TERMINAL_EXE`. Add an enabled machine at `http://127.0.0.1:8001` with a bearer key matching `.open_terminal_key` in the WebUI folder. Keep the key private.
+
+Open Terminal starts before WebUI (port 3000). Sign in if prompted. Each new chat gets its own working directory. **Terminal commands run with your Windows account permissions and can access files outside the selected folder.** Closing the browser tab leaves the services running.
+
 ## Agent
 
 Use this checklist to set up a Windows PC. Reuse compatible installations and models. Preserve local settings and ask before large downloads or driver changes. Leave the server stopped unless the user asks to start it.
