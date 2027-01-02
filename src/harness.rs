@@ -446,7 +446,16 @@ mod tests {
         s["installDir"] = json!(dir);
         s["modelOverrides"]["Mistral-5-Nano-Preview-MXFP4.basalt"] = json!({"alias":"nano"});
         let ps = settings::merge(&s);
-        for (i, key) in ["basalt", "basalt-256", "basalt-nano"].iter().enumerate() {
+        for (i, key) in [
+            "basalt",
+            "basalt-256",
+            "basalt-nano",
+            "basalt-256",
+            "basalt-nano",
+        ]
+        .iter()
+        .enumerate()
+        {
             settings::profile(&mut s, &ps[i]);
             let cfg = settings::config(&s);
             assert_eq!(profile(&cfg).unwrap().provider, *key);

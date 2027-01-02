@@ -1,4 +1,4 @@
-use super::settings::{matches_profile, profile};
+use super::settings::{QUICK_COUNT, matches_profile, profile};
 use super::*;
 use egui::{Button, Color32 as C, Context as Gui, RichText as T, Ui, vec2};
 use std::{
@@ -219,6 +219,17 @@ fn config(state: &Value) -> Value {
     result
 }
 fn display(name: &str, en: bool) -> String {
+    let mode = tr(en, "Text", "Texte");
+    match name {
+        "Basalt officiel 512K · NVFP4 xhigh" => {
+            return format!("Qwen 4 35B · {mode} 512K · NVFP4 xhigh");
+        }
+        "Basalt officiel 256K · NVFP4 xhigh" => {
+            return format!("Qwen 4 35B · {mode} 256K · NVFP4 xhigh");
+        }
+        "NemoChonk Nano 256K · E2 FP8" => return format!("NemoChonk Nano · {mode} 256K · E2 FP8"),
+        _ => {}
+    }
     if en {
         name.replacen("Basalt officiel", "Official Basalt", 1)
             .replacen("Perso ", "Custom ", 1)
@@ -355,10 +366,7 @@ impl Launcher {
         self.notice = Some((text.to_owned(), err, Instant::now()));
     }
     fn receive(&mut self, data: Value) {
-        if self.state.is_null()
-            || self.state["state"] != data["state"]
-            || (!self.dirty() && self.draft != config(&data))
-        {
+        if self.state.is_null() || (!self.dirty() && self.draft != config(&data)) {
             self.draft = config(&data);
             self.fields = Default::default();
             self.scanning = None;
@@ -388,15 +396,20 @@ impl Launcher {
         if self.task.is_some() || self.poll.is_some() {
             return None;
         }
-        if !focused && !self.state.is_null() {
-            return None;
-        }
-        let seconds = match string(&self.state, "state") {
-            "ready" => 5,
-            "loading" => 2,
-            _ => 15,
+        let interval = match string(&self.state, "state") {
+            "ready"
+                if matches!(
+                    string(&self.state["live"], "state"),
+                    "reading" | "generating"
+                ) =>
+            {
+                1000
+            }
+            "ready" | "loading" => 2000,
+            _ if !focused && !self.state.is_null() => 15000,
+            _ => 5000,
         };
-        Some(self.last_poll + Duration::from_secs(seconds))
+        Some(self.last_poll + Duration::from_millis(interval))
     }
     pub fn poll(&mut self, ctx: &Gui, focused: bool) {
         if let Some((a, rx)) = &self.task {
@@ -527,7 +540,7 @@ impl Launcher {
                 || !self.fields.valid()
                 || !rows(&self.state["presets"])
                     .iter()
-                    .take(3)
+                    .take(QUICK_COUNT)
                     .any(|p| matches_profile(&self.draft, p)))
         {
             Some(tr(
@@ -722,19 +735,24 @@ impl Launcher {
             right -= if narrow { 5. } else { 7. };
             r
         };
-        let power = if stopped {
+        let external = self.state["externalMonitor"] == true;
+        let power = if external {
+            tr(en, "View", "Suivi")
+        } else if stopped {
             tr(en, "Start", "Démarrer")
         } else {
             tr(en, "Stop", "Arrêter")
         };
 
         let r = next(if en { 72. } else { 89. });
-        let b = if stopped {
+        let b = if external {
+            Button::new(" ").fill(gray(40))
+        } else if stopped {
             primary(" ")
         } else {
             Button::new(" ").fill(C::from_rgb(147, 61, 57))
         };
-        if ui.put(r, b).clicked() {
+        if ui.put(r, b).clicked() && !external {
             if stopped {
                 self.submit(&ctx, if self.dirty() { "run" } else { "start" })
             } else {
@@ -763,7 +781,15 @@ impl Launcher {
             );
         }
         let r = next(if en { 108. } else { 124. });
-        let blocked = self.harness_blocked();
+        let blocked = if external {
+            Some(tr(
+                en,
+                "External server · read only",
+                "Serveur externe · lecture seule",
+            ))
+        } else {
+            self.harness_blocked()
+        };
         let tip = blocked.unwrap_or_else(|| tr(en,
             "Choose a project folder, then a client. Basalt Control starts the local server if needed.",
             "Choisissez un dossier, puis un client. Basalt Control démarre le serveur local si nécessaire."));
@@ -946,71 +972,97 @@ impl Launcher {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 10.;
             ui.spacing_mut().interact_size.y = 18.;
-            ui.horizontal(|ui| {
-                title(ui, tr(en, "Quick profiles", "Profils rapides"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(small("Qwen4 · Nano"));
-                });
-            });
             ui.spacing_mut().item_spacing = vec2(6., 6.);
-            for (label, buttons) in [
-                (tr(en, "Official · xhigh", "Officiel · xhigh"), &[(1, "256 K"), (0, "512 K")][..]),
-                ("NemoChonk", &[(2, "256 K · E2 FP8")][..]),
+            title(ui, tr(en, "Quick profiles", "Profils rapides"));
+            for (label, detail, buttons) in [
+                ("Qwen 4 35B", "NVFP4 · xhigh", &[1usize, 0, 3][..]),
+                ("NemoChonk Nano", "MXFP4 · low · KV FP8", &[2usize, 4][..]),
             ] {
                 ui.horizontal(|ui| {
-                    let w = ((ui.available_width() - 12.) / 3.55).floor();
-                    let width = ui.available_width() - 2. * w - 12.;
-                    ui.allocate_ui_with_layout(
-                        vec2(width, 34.),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.set_min_width(width);
-                            ui.label(bold(label).size(12.));
-                        },
-                    );
-                    let w = if buttons.len() == 1 { 2. * w + 6. } else { w };
-                    for &(idx, ctx) in buttons {
+                    ui.label(bold(label).size(12.5));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(small(detail));
+                    });
+                });
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().button_padding.x = 2.;
+                    let w = (ui.available_width() + 6.) / buttons.len() as f32 - 6.;
+                    for &idx in buttons {
                         if let Some(p) = ps.get(idx) {
                             let available = files.contains(&p["modelFile"]);
-                            let tip = if available {
-                                format!(
-                                    "{} · {}",
-                                    display(string(p, "name"), en),
-                                    if idx < 2 && p["customized"] != true {
-                                        tr(
-                                            en,
-                                            "Text only, xhigh reasoning, 12 GiB expert budget. Turns off vision, the Qwen4 vector and disk caching.",
-                                            "Texte seul, raisonnement xhigh, 12 Gio pour les experts. Désactive la vision, le vecteur Qwen4 et le cache disque.",
-                                        )
-                                    } else if idx == 2 {
-                                        tr(en, "Mistral 5 Nano, text only. Uses FP8 KV and document checkpoints.", "Mistral 5 Nano, texte seul. Cache KV FP8 et points de reprise du document.")
-                                    } else if idx == 1 {
-                                        tr(
-                                            en,
-                                            "Fast prefill for everyday tasks.",
-                                            "Pour les tâches courantes avec lecture rapide.",
-                                        )
-                                    } else {
-                                        tr(
-                                            en,
-                                            "Large documents and long conversations.",
-                                            "Pour les gros documents ou les conversations longues.",
-                                        )
-                                    }
+                            let tokens = p["maxContext"].as_u64().unwrap_or_default();
+                            let mut ctx = if tokens % 1024 == 0 {
+                                format!("{}K", tokens / 1024)
+                            } else {
+                                tokens.to_string()
+                            };
+                            let vision = p["vision"] != "off";
+                            let mode = if vision {
+                                "Vision"
+                            } else {
+                                tr(en, "Text", "Texte")
+                            };
+                            ctx = format!("{mode} {ctx}");
+                            if idx == 2 && p["customized"] != true {
+                                ctx.push_str(" · E2");
+                            }
+                            let effort = string(&p["extra"]["model"], "reasoning-effort");
+                            let usage = if p["customized"] == true {
+                                tr(en, "Custom profile", "Profil personnalisé")
+                            } else if vision {
+                                tr(
+                                    en,
+                                    "Text and images. The image encoder loads on demand.",
+                                    "Texte et images. L’encodeur visuel se charge à la demande.",
+                                )
+                            } else if idx == 0 {
+                                tr(
+                                    en,
+                                    "Long documents and conversations",
+                                    "Documents longs et longues conversations",
+                                )
+                            } else if idx == 1 {
+                                tr(
+                                    en,
+                                    "Everyday tasks and shorter documents",
+                                    "Tâches courantes et documents courts",
                                 )
                             } else {
-                                format!(
-                                    "{}\n{}",
-                                    tr(en, "Missing model", "Modèle absent"),
-                                    string(p, "modelFile")
+                                tr(
+                                    en,
+                                    "E2 preset with document checkpoints",
+                                    "Préréglage E2 avec points de reprise du document",
                                 )
                             };
-                            let mut button = Button::new(bold(ctx)).min_size(vec2(w, 34.));
+                            let tip = format!(
+                                "{}{}\n{} · {} {}\n{} {} · KV {} · {} {}",
+                                if available {
+                                    ""
+                                } else {
+                                    tr(en, "Missing model\n", "Modèle absent\n")
+                                },
+                                string(p, "modelFile"),
+                                usage,
+                                tokens,
+                                tr(en, "tokens", "jetons"),
+                                tr(en, "Reasoning", "Raisonnement"),
+                                if effort.is_empty() {
+                                    tr(en, "default", "par défaut")
+                                } else {
+                                    effort
+                                },
+                                string(p, "kv").to_uppercase(),
+                                p["residentBudgetGib"],
+                                tr(en, "GiB for experts", "Gio pour les experts")
+                            );
+                            let mut button =
+                                Button::new(bold(&ctx).size(12.)).min_size(vec2(w, 31.));
                             if active == Some(idx) {
-                                button = Button::new(bold(&format!("✓   {ctx}")).color(gray(24)))
-                                    .min_size(vec2(w, 34.))
-                                    .fill(gray(229))
-                                    .stroke((1., WHITE))
+                                button =
+                                    Button::new(bold(&format!("✓ {ctx}")).size(12.).color(gray(24)))
+                                        .min_size(vec2(w, 31.))
+                                        .fill(gray(229))
+                                        .stroke((1., WHITE))
                             }
                             if ui
                                 .add_enabled(available, button)
@@ -1027,40 +1079,40 @@ impl Launcher {
             ui.add_space(3.);
             ui.spacing_mut().item_spacing.y = 9.;
             ui.spacing_mut().interact_size.y = 28.;
-            if ps.len() > 3 {
-            egui::ComboBox::from_id_salt("others")
-                .width(ui.available_width())
-                .selected_text(if let Some(i) = active.filter(|i| *i >= 3) {
-                    display(string(&ps[i], "name"), en)
-                } else {
-                    format!(
-                        "{} ({})",
-                        tr(en, "Other profiles", "Autres profils"),
-                        ps.len().saturating_sub(3)
-                    )
-                })
-                .show_ui(ui, |ui| {
-                    for (i, p) in ps.iter().enumerate().skip(3) {
-                        let ok = p["modelFile"].is_null() || files.contains(&p["modelFile"]);
-                        if ui
-                            .add_enabled(
-                                ok,
-                                Button::selectable(
-                                    active == Some(i),
-                                    display(string(p, "name"), en),
-                                ),
-                            )
-                            .on_disabled_hover_text(format!(
-                                "{} · {}",
-                                tr(en, "Missing model", "Modèle absent"),
-                                string(p, "modelFile")
-                            ))
-                            .clicked()
-                        {
-                            choice = Some(i)
+            if ps.len() > QUICK_COUNT {
+                egui::ComboBox::from_id_salt("others")
+                    .width(ui.available_width())
+                    .selected_text(if let Some(i) = active.filter(|i| *i >= QUICK_COUNT) {
+                        display(string(&ps[i], "name"), en)
+                    } else {
+                        format!(
+                            "{} ({})",
+                            tr(en, "Other profiles", "Autres profils"),
+                            ps.len().saturating_sub(QUICK_COUNT)
+                        )
+                    })
+                    .show_ui(ui, |ui| {
+                        for (i, p) in ps.iter().enumerate().skip(QUICK_COUNT) {
+                            let ok = p["modelFile"].is_null() || files.contains(&p["modelFile"]);
+                            if ui
+                                .add_enabled(
+                                    ok,
+                                    Button::selectable(
+                                        active == Some(i),
+                                        display(string(p, "name"), en),
+                                    ),
+                                )
+                                .on_disabled_hover_text(format!(
+                                    "{} · {}",
+                                    tr(en, "Missing model", "Modèle absent"),
+                                    string(p, "modelFile")
+                                ))
+                                .clicked()
+                            {
+                                choice = Some(i)
+                            }
                         }
-                    }
-                });
+                    });
             }
             ui.horizontal(|ui| {
                 ui.spacing_mut().interact_size.y = 26.;
@@ -1310,6 +1362,18 @@ impl Launcher {
     fn live_side(&mut self, ui: &mut Ui) {
         let en = self.en;
         let s = &self.state;
+        if s["externalMonitor"] == true {
+            tile().show(ui, |ui| {
+                title(ui, tr(en, "External server", "Serveur externe"));
+                ui.label(small(tr(
+                    en,
+                    "Read-only monitoring. Manage this server from the process that started it.",
+                    "Suivi en lecture seule. Gérez le serveur depuis le programme qui l’a lancé.",
+                )));
+                ui.monospace(string(s, "apiEndpoint"));
+            });
+            return;
+        }
         tile().show(ui, |ui| {
             ui.set_width(ui.available_width());
             if upstream::active(s) {
@@ -1800,7 +1864,18 @@ mod tests {
         let ctx = Gui::default();
         let mut app = example(&ctx);
         frame(&ctx, &mut app, vec![]);
-        click(&ctx, &mut app, 1115., 165.);
+        for (x, y, idx) in [
+            (1190., 182., 3usize),
+            (1170., 242., 4),
+            (1010., 242., 2),
+            (997., 182., 1),
+        ] {
+            click(&ctx, &mut app, x, y);
+            assert!(
+                matches_profile(&app.draft, &app.state["presets"][idx]),
+                "button {idx}"
+            );
+        }
         assert_eq!(app.draft["maxContext"], 262144);
         assert!(app.dirty());
         click(&ctx, &mut app, 863., 136.);
@@ -1813,16 +1888,23 @@ mod tests {
         assert!(app.task.is_none());
     }
     #[test]
-    fn polling_sleeps_in_background_and_preserves_drafts() {
+    fn visible_monitor_polls_without_focus_and_preserves_drafts() {
         let ctx = Gui::default();
         let mut app = example(&ctx);
-        assert!(app.deadline(false).is_none());
-        app.state["state"] = json!("ready");
+        app.draft["port"] = json!(9001);
+        let mut state = app.state.clone();
+        state["state"] = json!("ready");
+        app.receive(state);
+        assert_eq!(app.draft["port"], 9001);
         assert_eq!(
-            app.deadline(true).unwrap() - app.last_poll,
-            Duration::from_secs(5)
+            app.deadline(false).unwrap() - app.last_poll,
+            Duration::from_secs(2)
         );
-        assert!(app.deadline(false).is_none());
+        app.state["live"] = json!({"state":"reading"});
+        assert_eq!(
+            app.deadline(false).unwrap() - app.last_poll,
+            Duration::from_secs(1)
+        );
     }
     #[test]
     fn raw_editor_is_passive() {
@@ -1865,6 +1947,32 @@ mod tests {
         assert_eq!(vision_label(&json!("0"), false), "GPU 0");
         assert_eq!(vision_label(&json!(1), true), "GPU 1");
         frame(&ctx, &mut app, vec![]);
+    }
+    #[test]
+    fn vision_and_text_switch_without_changing_user_profiles() {
+        let ctx = Gui::default();
+        let mut app = example(&ctx);
+        let saved = app.state["presets"].clone();
+        for index in [3, 1, 4, 2, 0] {
+            profile(&mut app.draft, &saved[index]);
+            let cfg = settings::config(&app.draft);
+            assert_eq!(
+                cfg["models"][0]["vision"],
+                if index >= 3 { "dynamic" } else { "off" }
+            );
+            assert_eq!(
+                cfg["models"][0]["max-context"],
+                if index == 0 { 524288 } else { 262144 }
+            );
+            assert_eq!(
+                rows(&saved)
+                    .iter()
+                    .position(|p| matches_profile(&app.draft, p)),
+                Some(index)
+            );
+            assert!(app.harness_blocked().is_none());
+        }
+        assert_eq!(app.state["presets"], saved);
     }
     #[test]
     fn nano_profile_roundtrip() {

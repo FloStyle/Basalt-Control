@@ -51,6 +51,8 @@ fn visual_snapshots() -> Result<()> {
         let size = vec2(width as f32, height as f32) / scale;
         for mode in [
             "basics",
+            "vision",
+            "nano-vision",
             "advanced",
             "json",
             "overrides",
@@ -64,6 +66,10 @@ fn visual_snapshots() -> Result<()> {
             app.state["apiEndpoint"] = json!("http://127.0.0.1:8082/v1");
             app.state["installDir"] = json!(r"C:\Basalt-Ada");
             app.draft["installDir"] = app.state["installDir"].clone();
+            if matches!(mode, "vision" | "nano-vision") {
+                let idx = if mode == "vision" { 3 } else { 4 };
+                profile(&mut app.draft, &app.state["presets"][idx]);
+            }
             if mode == "overrides" {
                 let file = string(&app.state["presets"][0], "modelFile");
                 app.draft["modelOverrides"][file] =

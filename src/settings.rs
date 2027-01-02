@@ -2,6 +2,8 @@ use super::*;
 use std::collections::HashSet;
 const OFFICIAL: &str = "Qwen4-35B-A3B-NVFP4.basalt";
 const NANO: &str = "Mistral-5-Nano-Preview-MXFP4.basalt";
+const QUICK_MODELS: [&str; 5] = [OFFICIAL, OFFICIAL, NANO, OFFICIAL, NANO];
+pub const QUICK_COUNT: usize = QUICK_MODELS.len();
 pub const CONFIG: &str = "basalt-control-config.json";
 const KEYS: [&str; 10] = [
     "extra",
@@ -356,6 +358,18 @@ pub fn merge(s: &Value) -> Value {
             "server": {"totals-file": "off"}
         }
     }));
+    // Derive vision from the stock 256K configurations before applying user
+    // customizations. Existing names stay in the user's list on collision.
+    let text_count = presets.len();
+    for (index, name) in [
+        (1, "Qwen 4 35B · Vision 256K · NVFP4 xhigh"),
+        (2, "NemoChonk Nano · Vision 256K · E2 FP8"),
+    ] {
+        let mut vision = presets[index].clone();
+        vision["name"] = json!(name);
+        vision["vision"] = json!("dynamic");
+        presets.push(vision);
+    }
     for custom in s["presets"].as_array().into_iter().flatten() {
         let mut p = custom.clone();
         let d = defaults();
@@ -364,7 +378,7 @@ pub fn merge(s: &Value) -> Value {
                 p[k] = d[k].clone()
             }
         }
-        if let Some(base) = presets
+        if let Some(base) = presets[..text_count]
             .iter_mut()
             .find(|x| string(x, "name").to_lowercase() == string(&p, "name").to_lowercase())
         {
@@ -379,7 +393,7 @@ pub fn merge(s: &Value) -> Value {
             presets.push(p)
         }
     }
-    for (p, file) in presets.iter_mut().zip([OFFICIAL, OFFICIAL, NANO]) {
+    for (p, file) in presets.iter_mut().zip(QUICK_MODELS) {
         p["modelFile"] = json!(file);
     }
     json!(presets)
@@ -481,7 +495,7 @@ mod tests {
         let mut s = defaults();
         s["drafter"] = json!("mtp");
         for (i, p) in merge(&s).as_array().unwrap().iter().enumerate() {
-            let file = if i == 2 { NANO } else { OFFICIAL };
+            let file = if matches!(i, 2 | 4) { NANO } else { OFFICIAL };
             assert_eq!(p["modelFile"], file);
             profile(&mut s, p);
             let mut view = s.clone();
@@ -489,6 +503,47 @@ mod tests {
             assert_eq!(view["activePreset"], p["name"]);
             assert_eq!(config(&s)["models"][0]["model"], format!("models/{file}"));
         }
+    }
+    #[test]
+    fn vision_256k_exports_and_switches_back_to_text() {
+        let mut s = defaults();
+        let ps = merge(&s);
+        for (text, vision) in [(1, 3), (2, 4)] {
+            profile(&mut s, &ps[text]);
+            let original = config(&s);
+            let mut expected = original.clone();
+            expected["models"][0]["vision"] = json!("dynamic");
+            profile(&mut s, &ps[vision]);
+            validate_options(&s).unwrap();
+            assert_eq!(s["maxContext"], 262144);
+            assert!(matches_profile(&s, &ps[vision]));
+            assert!(!matches_profile(&s, &ps[text]));
+            assert_eq!(config(&s), expected);
+            profile(&mut s, &ps[text]);
+            assert_eq!(original, config(&s));
+        }
+        s["modelOverrides"][NANO] = json!({"alias":"my-nano"});
+        profile(&mut s, &ps[4]);
+        assert_eq!(config(&s)["models"][0]["alias"], "my-nano");
+    }
+    #[test]
+    fn vision_presets_preserve_personal_profiles() {
+        let mut s = defaults();
+        let ps = merge(&s);
+        let mut custom = ps[1].clone();
+        custom["maxContext"] = json!(65536);
+        custom["name"] = ps[3]["name"].clone();
+        custom["action"] = json!("save");
+        edit_preset(&mut s, &custom).unwrap();
+        custom["name"] = ps[2]["name"].clone();
+        edit_preset(&mut s, &custom).unwrap();
+        let merged = merge(&s);
+        assert_eq!(merged[3], ps[3]);
+        assert_eq!(merged[4], ps[4]);
+        assert_eq!(merged[2]["maxContext"], 65536);
+        assert_eq!(merged[QUICK_COUNT]["name"], ps[3]["name"]);
+        assert_eq!(merged[QUICK_COUNT]["maxContext"], 65536);
+        assert_eq!(merged[QUICK_COUNT]["vision"], "off");
     }
     #[test]
     fn official_xhigh_projection() {
@@ -529,7 +584,7 @@ mod tests {
     fn first_start_prefers_official_then_nano() {
         let mut s = defaults();
         let ps = merge(&s);
-        assert_eq!(ps.as_array().unwrap().len(), 3);
+        assert_eq!(ps.as_array().unwrap().len(), QUICK_COUNT);
         select_first_profile(&mut s, &[]);
         assert!(s["models"].as_array().unwrap().is_empty());
         select_first_profile(&mut s, &[NANO.into()]);
@@ -561,7 +616,7 @@ mod tests {
         previous["residentBudgetGib"] = json!(12);
         s["presets"] = json!([previous]);
         let merged = merge(&s);
-        assert_eq!(merged.as_array().unwrap().len(), 3);
+        assert_eq!(merged.as_array().unwrap().len(), QUICK_COUNT);
         assert_eq!(merged[0]["modelFile"], OFFICIAL);
         assert_eq!(merged[2]["modelFile"], NANO);
         assert_eq!(merged[2]["residentBudgetGib"], 12);

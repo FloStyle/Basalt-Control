@@ -313,12 +313,36 @@ struct Trace {
     last_sample: f64,
     points: Vec<f32>,
 }
+fn reading(s: &V) -> bool {
+    s["live"]["state"] == "reading"
+        || (s["live"]["state"].is_null()
+            && rows(&s["slots"]).iter().any(|slot| {
+                slot["processing"] == true && slot["generated"].as_f64().unwrap_or_default() == 0.
+            }))
+}
+fn rate(s: &V) -> &V {
+    let l = &s["live"];
+    if reading(s) {
+        &l["prefillTokPerSec"]
+    } else {
+        &l["tokPerSec"]
+    }
+}
+#[test]
+fn live_reading_is_distinct_from_generation() {
+    let mut s =
+        serde_json::json!({"live":{"state":"reading","prefillTokPerSec":2400,"tokPerSec":null}});
+    assert_eq!(rate(&s), 2400);
+    s["live"]["state"] = serde_json::json!("generating");
+    s["live"]["tokPerSec"] = serde_json::json!(42);
+    assert_eq!(rate(&s), 42);
+}
 fn chart(ui: &mut Ui, area: Rect, s: &V, en: bool) {
     let t = tr(en);
     let time = ui.input(|i| i.time);
     let start = s["startedAt"].as_u64();
     let points = ui.data_mut(|d| {
-        let trace = d.get_temp_mut_or_default::<Trace>(egui::Id::new("decode-throughput"));
+        let trace = d.get_temp_mut_or_default::<Trace>(egui::Id::new(("throughput", reading(s))));
         if trace.start != start {
             trace.start = start;
             trace.points.clear();
@@ -328,12 +352,9 @@ fn chart(ui: &mut Ui, area: Rect, s: &V, en: bool) {
             if trace.points.len() == 60 {
                 trace.points.remove(0);
             }
-            trace.points.push(
-                s["live"]["tokPerSec"]
-                    .as_f64()
-                    .unwrap_or_default()
-                    .clamp(0., 1e9) as f32,
-            );
+            trace
+                .points
+                .push(rate(s).as_f64().unwrap_or_default().clamp(0., 1e9) as f32);
         }
         trace.points.clone()
     });
@@ -364,7 +385,11 @@ fn chart(ui: &mut Ui, area: Rect, s: &V, en: bool) {
     }
     response.on_hover_text(format!(
         "{} · {} {peak:.1} tok/s",
-        t("Recent generation", "Génération récente"),
+        if reading(s) {
+            t("Recent prefill", "Lecture récente")
+        } else {
+            t("Recent generation", "Génération récente")
+        },
         t("peak", "pic")
     ));
 }
@@ -385,11 +410,30 @@ fn performance(ui: &mut Ui, s: &V, en: bool) {
         .as_f64()
         .map(|x| x * 100.)
         .or_else(|| s["recent"][0]["acceptance"].as_f64());
-    let active = live["tokPerSec"].as_f64().is_some_and(|v| v > 0.);
-    let phase = if live["queued"].as_f64().is_some_and(|v| v > 0.) {
+    let active = rate(s).as_f64().is_some_and(|v| v > 0.);
+    let progress = if reading(s) {
+        rows(&s["slots"])
+            .iter()
+            .filter(|v| v["processing"] == true)
+            .find_map(|v| ratio(&v["prefillDone"], &v["promptTokens"]))
+            .map(|p| p.clamp(0., 1.))
+    } else {
+        None
+    };
+    let phase = if reading(s) {
+        let name = t("Reading", "Lecture");
+        progress.map_or_else(
+            || name.to_owned(),
+            |p| format!("{name} · {:.0} %", p * 100.),
+        )
+    } else if active || live["state"] == "generating" {
+        t("Generation", "Génération").to_owned()
+    } else if live["queued"].as_f64().is_some_and(|v| v > 0.) {
         format!("{} {}", n(&live["queued"], en), t("queued", "en attente"))
-    } else if active {
-        t("Generation", "Génération").to_string()
+    } else if live["state"] == "loading" || s["state"] == "loading" {
+        t("Loading", "Chargement").to_owned()
+    } else if live["state"].is_null() && live["phase"].is_null() {
+        t("No live data", "Mesures indisponibles").to_owned()
     } else {
         live["phase"]
             .as_str()
@@ -412,13 +456,13 @@ fn performance(ui: &mut Ui, s: &V, en: bool) {
                 Stat::new(
                     t("Current speed", "Débit instantané"),
                     if active {
-                        number(&live["tokPerSec"], 1, en)
+                        number(rate(s), if reading(s) { 0 } else { 1 }, en)
                     } else {
                         "—".into()
                     },
                     "tok/s",
                 )
-                .live(phase, OK, None),
+                .live(phase, OK, progress),
                 Stat::new(
                     t("Mean generation", "Génération moyenne"),
                     number(&a["avgGenTokPerSec"], 1, en),
@@ -957,7 +1001,9 @@ pub fn show(ui: &mut Ui, s: &V, en: bool) -> Option<String> {
     performance(ui, s, en);
     requests(ui, s, en);
 
-    logs(ui, s, en, true);
+    if s["externalMonitor"] != true {
+        logs(ui, s, en, true);
+    }
     None
 }
 

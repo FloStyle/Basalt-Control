@@ -172,9 +172,18 @@ fn known_model(cfg: &Value, name: &str, fetch: impl FnOnce() -> Result<Value>) -
             .any(|entry| entry["id"] == name))
 }
 
+fn observer(cfg: &Value) -> Value {
+    json!({"port":cfg["server"]["port"],"extra":{"server":{"host":cfg["server"]["host"]}},"externalMonitor":true})
+}
 fn status(mut s: Value) -> Result<Value> {
     let procs = process::find(root(&s), false)?;
-    let summary = metrics::metrics(&s, !procs.is_empty());
+    let external = if procs.is_empty() {
+        None
+    } else {
+        process::monitor_config_for(root(&s), &procs)
+    };
+    let view = external.as_ref().map(observer);
+    let summary = metrics::metrics(view.as_ref().unwrap_or(&s), !procs.is_empty());
     let runtime = if upstream::active(&s) {
         upstream::effective(&s).unwrap_or_default()
     } else {
@@ -186,6 +195,12 @@ fn status(mut s: Value) -> Result<Value> {
             .ok()
             .map(|addr| format!("http://{addr}/v1"))
     );
+    if let Some(view) = view {
+        s["externalMonitor"] = json!(true);
+        s["webDisabled"] = json!(true);
+        s["traceEnabled"] = json!(false);
+        s["apiEndpoint"] = json!(format!("{}/v1", network::url(&view, false)?));
+    }
     s["pids"] = json!(procs.iter().map(|p| p.pid).collect::<Vec<_>>());
     s["startedAt"] = json!(procs.iter().map(|p| p.started).min());
     s["available"] = json!(available(root(&s)));
@@ -219,6 +234,15 @@ pub fn handle(a: &str, b: &Value, owner: isize) -> Result<Value> {
         return Ok(json!({"lang":lang}));
     }
     let mut s = read()?;
+    if matches!(a, "stop" | "load" | "trace" | "open" | "harness" | "copy")
+        && let Some(cfg) = process::monitor_config(root(&s))
+    {
+        ensure!(
+            a == "copy",
+            "External server / Serveur externe · lecture seule"
+        );
+        s = observer(&cfg);
+    }
     match a {
         "status" => status(s),
         "import" => {
@@ -379,4 +403,35 @@ mod independent {
         );
         assert_eq!(CONFIG, "basalt-control-config.json");
     }
+}
+
+#[test]
+fn external_monitor_probe() {
+    let Ok(port) = std::env::var("BASALT_PROBE_PORT") else {
+        return;
+    };
+    let mut read_rate = false;
+    let mut generated = false;
+    for _ in 0..65 {
+        let v = status(read().unwrap()).unwrap();
+        assert_eq!(v["apiEndpoint"], format!("http://127.0.0.1:{port}/v1"));
+        assert!(v["externalMonitor"] == true);
+        println!(
+            "{} {} {} {} {}",
+            v["live"]["state"],
+            v["live"]["prefillTokPerSec"],
+            v["live"]["tokPerSec"],
+            v["slots"][0]["prefillDone"],
+            v["slots"][0]["promptTokens"]
+        );
+        read_rate |= v["live"]["state"] == "reading"
+            && v["live"]["prefillTokPerSec"].as_f64().unwrap_or_default() > 0.;
+        generated |= v["live"]["state"] == "generating"
+            && v["live"]["tokPerSec"].as_f64().unwrap_or_default() > 0.;
+        if read_rate && generated {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(650));
+    }
+    panic!("No read or generation measurement");
 }

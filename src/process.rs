@@ -24,7 +24,7 @@ unsafe extern "system" {
     ) -> i32;
 }
 // Windows 10+ ProcessCommandLineInformation contains a UNICODE_STRING pointing into this same allocation.
-fn command(h: HANDLE) -> Option<String> {
+fn raw_command(h: HANDLE) -> Option<String> {
     #[repr(C)]
     struct Header {
         len: u16,
@@ -50,13 +50,16 @@ fn command(h: HANDLE) -> Option<String> {
             buffer.as_ptr().cast::<u16>().add(offset / 2),
             hdr.len as usize / 2,
         );
-        Some(
-            String::from_utf16_lossy(chars)
-                .replace('"', "")
-                .replace('/', "\\")
-                .to_lowercase(),
-        )
+        String::from_utf16(chars).ok()
     }
+}
+fn command(h: HANDLE) -> Option<String> {
+    Some(
+        raw_command(h)?
+            .replace('"', "")
+            .replace('/', "\\")
+            .to_lowercase(),
+    )
 }
 fn belongs(exe: &str, cmd: &str, expected: &str) -> bool {
     if exe == expected {
@@ -152,6 +155,136 @@ pub fn find(dir: &Path, kill: bool) -> Result<Vec<Proc>> {
         }
     }
     Ok(list)
+}
+
+// Only accept the unambiguous "serve --config FILE" form. Extra CLI options
+// could override the listener, introduce credentials or choose another model.
+fn config_path(cmd: &str) -> Option<std::path::PathBuf> {
+    use windows::Win32::{
+        Foundation::{HLOCAL, LocalFree},
+        UI::Shell::CommandLineToArgvW,
+    };
+    use windows::core::PCWSTR;
+    let wide: Vec<u16> = cmd.encode_utf16().chain([0]).collect();
+    let mut count = 0;
+    // CommandLineToArgvW returns a single allocation containing all arguments.
+    // Copy the path before releasing the allocation, including on rejected input.
+    unsafe {
+        let args = CommandLineToArgvW(PCWSTR(wide.as_ptr()), &mut count);
+        if args.is_null() {
+            return None;
+        }
+        let path = (|| {
+            if count != 4
+                || (*args.add(1)).to_string().ok()? != "serve"
+                || (*args.add(2)).to_string().ok()? != "--config"
+            {
+                return None;
+            }
+            Some(std::path::PathBuf::from((*args.add(3)).to_string().ok()?))
+        })();
+        let _ = LocalFree(Some(HLOCAL(args.cast())));
+        path
+    }
+}
+
+fn monitor_fields(cfg: &serde_json::Value) -> Option<serde_json::Value> {
+    use serde_json::json;
+    let srv = &cfg["server"];
+    let port = srv["port"].as_u64()?;
+    if !(1024..=65535).contains(&port)
+        || srv["host"] != "127.0.0.1"
+        || srv
+            .as_object()?
+            .keys()
+            .any(|k| k.contains("key") || k.contains("auth"))
+        || srv.get("web-port").is_some()
+        || srv.get("web-host").is_some()
+    {
+        return None;
+    }
+    let models: Vec<_> = cfg["models"]
+        .as_array()?
+        .iter()
+        .map(|m| json!({"alias":m["alias"].as_str()}))
+        .collect();
+    Some(json!({"server":{"host":"127.0.0.1","port":port},"models":models}))
+}
+
+// Windows keeps the "basalt serve" parent around while its Python server and
+// engine children run. Distinct process trees must never be merged.
+pub fn monitor_config_for(dir: &Path, procs: &[Proc]) -> Option<serde_json::Value> {
+    use std::{
+        io::Read,
+        path::{Component, Prefix},
+    };
+    let mut roots = procs.iter().filter(|p| {
+        !procs
+            .iter()
+            .any(|a| a.pid == p.parent && a.started <= p.started)
+    });
+    let first = roots.next()?;
+    if roots.next().is_some() {
+        return None;
+    }
+    let path = config_path(&raw_command(first.handle.0)?)?;
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return None;
+    };
+    if !matches!(prefix.kind(), Prefix::Disk(_))
+        || !path.is_absolute()
+        || !path.extension()?.eq_ignore_ascii_case("json")
+        || path == dir.join(crate::settings::CONFIG)
+        || path
+            .to_string_lossy()
+            .replace('/', "\\")
+            .eq_ignore_ascii_case(
+                &dir.join(crate::settings::CONFIG)
+                    .to_string_lossy()
+                    .replace('/', "\\"),
+            )
+        || path.is_symlink()
+    {
+        return None;
+    }
+    let f = std::fs::File::open(path).ok()?;
+    const LIMIT: u64 = 1024 * 1024;
+    let meta = f.metadata().ok()?;
+    if !meta.is_file() || meta.len() > LIMIT {
+        return None;
+    }
+    let mut bytes = vec![];
+    f.take(LIMIT + 1).read_to_end(&mut bytes).ok()?;
+    let data = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
+    monitor_fields(&serde_json::from_slice(data).ok()?)
+}
+
+pub fn monitor_config(dir: &Path) -> Option<serde_json::Value> {
+    monitor_config_for(dir, &find(dir, false).ok()?)
+}
+
+#[test]
+fn monitor_external_only() {
+    use serde_json::json;
+    let cmd = r#""basalt.exe" serve --config "test files\été.json""#;
+    assert_eq!(config_path(cmd).unwrap(), Path::new(r"test files\été.json"));
+    assert!(config_path(&format!("{cmd} --port 9999")).is_none());
+    assert!(config_path(&format!("{cmd} --api-key-file token")).is_none());
+    let mut cfg = json!({"server":{"host":"127.0.0.1","port":55123},"models":[{"alias":"nano","model":"private"}]});
+    let info = monitor_fields(&cfg).unwrap();
+    assert_eq!(info["server"]["port"], 55123);
+    assert_eq!(info["models"], json!([{"alias":"nano"}]));
+    for (field, value) in [
+        ("port", json!(65536)),
+        ("host", json!("0.0.0.0")),
+        ("api-key-file", json!("x")),
+        ("web-port", json!(8089)),
+    ] {
+        let previous = cfg.clone();
+        cfg["server"][field] = value;
+        assert!(monitor_fields(&cfg).is_none());
+        cfg = previous;
+    }
 }
 pub fn stop(dir: &Path) -> Result<()> {
     let list = find(dir, true)?;

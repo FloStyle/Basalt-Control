@@ -16,9 +16,9 @@ Opening or closing the launcher leaves the server state unchanged. **Ctrl+F** se
 
 ## NemoChonk Nano 256K
 
-Select **NemoChonk Nano · 256K E2 FP8**. The preset requires a Basalt-Ada build with `mistral5` and [Mistral-5-Nano-Preview-MXFP4.basalt](https://huggingface.co/jesdga/Mistral-5-Nano-Basalt) in `models\`. Scan after adding the pack. Check the configuration before starting.
+Under **NemoChonk Nano**, choose **Text 256K · E2** for text or **Vision 256K** for text and images. The preset requires a Basalt-Ada build with `mistral5` and [Mistral-5-Nano-Preview-MXFP4.basalt](https://huggingface.co/jesdga/Mistral-5-Nano-Basalt) in `models\`. Scan after adding the pack. Check the configuration before starting.
 
-E2 is a starting point for a 12 GiB Ada GPU with 32 GiB of system RAM. It uses FP8 KV on the GPU, a 16 GiB expert RAM budget, 384 MiB of VRAM reserve and 1,120 expert cache slots. Vision and speculation are off. If the fixed cache does not fit, set **Expert cache** to `auto`. Changes stay local. Save under a new name to keep a separate variant.
+E2 is a starting point for a 12 GiB Ada GPU with 32 GiB of system RAM. It uses FP8 KV on the GPU, a 16 GiB expert RAM budget, 384 MiB of VRAM reserve and 1,120 expert cache slots. Both presets disable speculation. The Vision preset enables the image encoder on demand. If the fixed cache does not fit, set **Expert cache** to `auto`. Changes stay local. Save under a new name to keep a separate variant.
 
 For repeated questions, keep the same text session open and repeat the exact document followed by a short question on its own final line. E2 uses `prompt-cache-root = 128` to enable Mistral 5 document checkpoints. Verify reuse via `usage.prompt_tokens_details.cached_tokens`.
 
@@ -53,7 +53,7 @@ Use this checklist to set up a Windows PC. Reuse compatible installations and mo
    .\bin\basalt.exe doctor
    ```
 
-4. **Install one model.** Reuse a compatible pack in `models\` or choose a [supported model](https://github.com/KurrynDev13/Basalt-Ada/blob/main/docs/models/index.md). For the built-in Official Basalt profiles, download [Qwen4 NVFP4 (34.4 GB)](https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt) with the following command. Keep the original filename.
+4. **Install one model.** Reuse a compatible pack in `models\` or choose a [supported model](https://github.com/KurrynDev13/Basalt-Ada/blob/main/docs/models/index.md). For the built-in Qwen 4 35B profiles, download [Qwen4 NVFP4 (34.4 GB)](https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt) with the following command. Keep the original filename.
 
    ```powershell
    uv tool run --from huggingface-hub hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir models
@@ -63,22 +63,25 @@ Use this checklist to set up a Windows PC. Reuse compatible installations and mo
 
 ## Reference
 
-<details>
-<summary>Built-in profiles</summary>
+### Quick profiles
 
-| Model | Context | Reasoning | KV cache | Expert RAM |
+| Model | Preset | Reasoning | KV cache | Expert RAM |
 | --- | --- | --- | --- | --- |
-| Qwen4 official NVFP4 | 512K (default) | xhigh | NVFP4 | 12 GiB |
-| Qwen4 official NVFP4 | 256K | xhigh | NVFP4 | 12 GiB |
-| NemoChonk Nano MXFP4 | 256K | low | FP8 | 16 GiB |
+| Qwen 4 35B NVFP4 | Text 512K (default) | xhigh | NVFP4 | 12 GiB |
+| Qwen 4 35B NVFP4 | Text 256K | xhigh | NVFP4 | 12 GiB |
+| Qwen 4 35B NVFP4 | Vision 256K | xhigh | NVFP4 | 12 GiB |
+| NemoChonk Nano MXFP4 | Text 256K · E2 | low | FP8 | 16 GiB |
+| NemoChonk Nano MXFP4 | Vision 256K | low | FP8 | 16 GiB |
 
-On first launch, Basalt Control selects Qwen4 512K when the official pack is present. If only NemoChonk is installed, it selects Nano 256K. Existing local settings take priority.
+On first launch, Basalt Control selects Qwen 4 35B Text 512K if installed, or Nano Text 256K if only Nano is available. Existing local settings take priority.
 
-These text profiles reserve 384 MiB of VRAM and disable vision and disk conversation caching. Qwen4 uses MTP 8 and a 1 GiB checkpoint pool. Enable thinking in your client and leave the reasoning effort unchanged to use xhigh. Nano uses the E2 settings above. Check available memory before starting.
+**Vision** accepts text and images using dynamic vision. Use a pack with an image encoder and a client that supports image input. Vision and Text share the same 256K client mapping for each model. **Text** disables the image encoder.
+
+All five profiles reserve 384 MiB of VRAM and disable disk conversation caching. Qwen4 uses MTP 8 and a 1 GiB checkpoint pool. Enable thinking in your client and leave the reasoning effort unchanged to use xhigh. Nano uses the E2 settings above. Check available memory before starting.
 
 Quick profiles select the matching model and restore its advanced options. Personal profiles keep the selected model. Other compatible packs remain available through manual configuration.
 
-</details>
+
 
 <details>
 <summary>Settings and shortcuts</summary>
@@ -127,7 +130,7 @@ Starting the server writes `basalt-control-config.json` in the Basalt-Ada folder
 
 The UI rasterizes on the CPU and presents a bitmap through Windows GDI. It creates no graphics context on the inference GPU. Windows may still use hardware acceleration for desktop composition.
 
-The window redraws on demand, with a 25 FPS ceiling during interaction. While focused, the launcher polls every five seconds during inference, every two seconds while loading and every fifteen seconds while stopped. Background and minimized windows suspend periodic monitoring.
+The window redraws on demand, with a 25 FPS ceiling during interaction. The visible monitor checks active reading and generation every second, even without keyboard focus. It checks every two seconds while loading or ready. Minimizing the window pauses polling. A single external Basalt server started with a supported local configuration can be monitored in read-only mode on its own loopback port.
 
 RAM and VRAM both show used capacity with free memory below. GPU readings come from the engine when available. On NVIDIA systems the launcher can query the first adapter through the optional system NVML library. Missing readings appear as a dash.
 

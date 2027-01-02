@@ -140,11 +140,59 @@ fn rows(v: &V) -> &[V] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
 }
 
+// A read is reported every few seconds, while generation has a separate rate.
+// Never treat a completed request or a stale server log as current activity.
+fn log_activity(log: &str) -> V {
+    static READ: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^\[server\] s\d+ read\s+pp=\d+(?:/\d+)?(?: ([\d.]+)t/s)? \d+s$").unwrap()
+    });
+    for line in log.lines().rev().take(12).map(str::trim) {
+        if line.contains(" done ")
+            || line.contains("model unloaded")
+            || line.contains("planning weight allocation")
+        {
+            break;
+        }
+        if let Some(m) = READ.captures(line) {
+            let speed = m.get(1).and_then(|v| v.as_str().parse::<f64>().ok());
+            return json!({"state":"reading","prefillTokPerSec":speed});
+        }
+        if line.starts_with("[server] live |") {
+            let speed = line
+                .rsplit_once("| total ")
+                .and_then(|(_, s)| s.strip_suffix("t/s")?.parse::<f64>().ok());
+            return json!({"state":"generating","tokPerSec":speed});
+        }
+    }
+    V::Null
+}
+
+fn activity(l: &V, slots: &V, fresh_log: &str) -> V {
+    // Basalt returns tok_s=null during prefill. Keep this separate from
+    // prefill_tok_s_mean, which can retain its previous value during decode.
+    if l.is_object() {
+        return json!({"state":l["state"],"phase":l["phase"],"tokPerSec":l["tok_s"],
+            "prefillTokPerSec":l["prefill_tok_s_mean"],"queued":num(&l["queued"])});
+    }
+    if let Some(slots) = slots.as_array() {
+        let active = slots.iter().filter(|v| v["is_processing"] == true);
+        if active.clone().any(|v| v["state"] == "decoding") {
+            return json!({"state":"generating","tokPerSec":active.map(|v| num(&v["tok_s"])).sum::<f64>()});
+        }
+        if active.clone().any(|v| v["state"] == "prefill") {
+            return json!({"state":"reading","prefillTokPerSec":log_activity(fresh_log)["prefillTokPerSec"]});
+        }
+        return json!({"state":"idle"});
+    }
+    log_activity(fresh_log)
+}
+
 fn log_requests(log: &str) -> (Vec<V>, V) {
     static DONE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"\bs(\d+) done\s+pp=(\d+)/(\d+)c\s+([\d.]+)s\s+(?:(\d+)t/s\s+)?tg=(\d+)\s+([\d.]+)t/s(.*)$").unwrap()
     });
-    let (mut count, mut generated, mut time, mut fresh, mut read) = (0, 0., 0., 0., 0.);
+    let (mut count, mut generated, mut time, mut fresh, mut read, mut cached) =
+        (0, 0., 0., 0., 0., 0.);
     let mut recent = Vec::new();
     for line in log.lines().rev() {
         let Some(m) = DONE.captures(line) else {
@@ -159,6 +207,7 @@ fn log_requests(log: &str) -> (Vec<V>, V) {
         generated += val(6);
         time += ratio(val(6), val(7)).unwrap_or_default();
         fresh += val(2) - val(3);
+        cached += val(3);
         read += val(4);
         if recent.len() >= 5 {
             continue;
@@ -167,14 +216,14 @@ fn log_requests(log: &str) -> (Vec<V>, V) {
         let opt =
             |key: &str| field(key).and_then(|v| v.trim_end_matches(['%', 's']).parse::<f64>().ok());
         recent.push(json!({"slot":val(1),"promptTokens":val(2),"cached":val(3),"promptSecs":val(4),
-            "promptTokPerSec":m.get(5).map(|_|val(5)),"output":val(6),"tokPerSec":val(7),"acceptance":opt("acc="),
+            "promptTokPerSec":m.get(5).map(|_|val(5)).or_else(||ratio(val(2)-val(3),val(4))),"output":val(6),"tokPerSec":val(7),"acceptance":opt("acc="),
             "tokPerStep":opt("dl="),"ttft":opt("ttft="),"hit":opt("hit="),"end":field("end="),"at":null}));
     }
     (
         recent,
         if count > 0 {
             json!({"requests":count,"genTokens":generated,"avgGenTokPerSec":ratio(generated,time),
-        "avgPromptTokPerSec":ratio(fresh,read)})
+        "cachedTokens":cached,"promptTokens":fresh+cached,"avgPromptTokPerSec":ratio(fresh,read)})
         } else {
             V::Null
         },
@@ -291,17 +340,20 @@ pub fn metrics(s: &V, running: bool) -> V {
     } else {
         V::Null
     };
-    let live = if l.is_object() {
-        json!({"state":l["state"],"phase":l["phase"],"tokPerSec":l["tok_s"],
-        "prefillTokPerSec":l["prefill_tok_s_mean"],"queued":num(&l["queued"])})
-    } else {
-        V::Null
-    };
+    let external = s["externalMonitor"] == true;
     let root = Path::new(s["installDir"].as_str().unwrap_or_default());
-    let mut path = log_path(root);
-    let mut log = log_ends(&path).unwrap_or_default();
+    let mut path = if external {
+        PathBuf::new()
+    } else {
+        log_path(root)
+    };
+    let mut log = if external {
+        String::new()
+    } else {
+        log_ends(&path).unwrap_or_default()
+    };
     // The server normally relays engine output. Consult its own log only if the server stream is empty.
-    if !path.exists() {
+    if !external && !path.exists() {
         if let Ok(files) = fs::read_dir(root.join(r"home\.cache\basalt")) {
             if let Some(engine_path) = files
                 .flatten()
@@ -314,6 +366,16 @@ pub fn metrics(s: &V, running: bool) -> V {
             }
         }
     }
+    let fresh = running
+        && !external
+        && !l.is_object()
+        && path
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age.as_secs() < 10);
+    let live = activity(l, &slots, if fresh { &log } else { "" });
     let (warn, cut) = warnings(&log);
     let (history, run) = log_requests(&log);
     let reqs = rows(&metrics["requests"]);
@@ -327,12 +389,43 @@ pub fn metrics(s: &V, running: bool) -> V {
     json!({"state":state,"loaded":loaded,"loading":loading,"model":health["model"].as_str().or(e["model"].as_str()),
         "served":served,"engine":engine,"live":live,"totals":totals(reqs),"slots":slot_list,"gpu":gpu(&metrics),
         "ram":ram(),"warnings":warn,"residentCut":cut,"recent":if reqs.is_empty(){history}else{recent(reqs)},
-        "runTotals":run,"lastRun":last_run(&engine,running && loaded),"log":tail,"logFile":path})
+        "runTotals":run,"lastRun":last_run(&engine,!external && running && loaded),"log":tail,"logFile":path})
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn vision_read_decode_and_reuse() {
+        let read = "[server] s1 read  pp=76800/257488 13397t/s 6s";
+        let decode = "[server] live | s1 tg=89/1536 122.3t/s | total 122t/s";
+        let done = "[server] s1 done  pp=257486/257438c 0.6s  tg=344 146.7t/s acc=77% dl=4.1  ttft=0.6s  end=stop";
+        let l = json!({"state":"reading","tok_s":null,"prefill_tok_s_mean":13396.8});
+        let current = activity(&l, &V::Null, decode);
+        assert_eq!(current["state"], "reading");
+        assert_eq!(current["prefillTokPerSec"], 13396.8);
+        assert!(current["tokPerSec"].is_null());
+        assert_eq!(
+            activity(&V::Null, &V::Null, read)["prefillTokPerSec"],
+            13397.
+        );
+        assert_eq!(activity(&V::Null, &V::Null, decode)["tokPerSec"], 122.);
+        assert!(log_activity(&format!("{read}\n{decode}\n{done}")).is_null());
+        let (recent, totals) = log_requests(done);
+        assert_eq!(recent[0]["promptTokPerSec"], 80.);
+        assert_eq!(totals["cachedTokens"], 257438.);
+    }
+    #[test]
+    fn slots_override_log_without_metrics() {
+        let log = "[server] s1 read  pp=35746/260090 2319t/s 16s";
+        let mut slots = json!([{"is_processing":true,"state":"prefill","tok_s":0.0}]);
+        assert_eq!(activity(&V::Null, &slots, log)["prefillTokPerSec"], 2319.);
+        slots[0]["state"] = json!("decoding");
+        slots[0]["tok_s"] = json!(24.7);
+        assert_eq!(activity(&V::Null, &slots, log)["tokPerSec"], 24.7);
+        slots[0]["is_processing"] = json!(false);
+        assert_eq!(activity(&V::Null, &slots, log)["state"], "idle");
+    }
     #[test]
     fn completed_requests() {
         let (r, t) = log_requests(
